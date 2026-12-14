@@ -1,0 +1,102 @@
+// Creates an agent's folder, instruction files, hooks, MCP config and git worktree, then registers it.
+const fs = require('fs');
+const path = require('path');
+const { execFileSync } = require('child_process');
+const cfg = require('./config');
+const store = require('./db');
+
+const TPL = path.join(cfg.REPO_ROOT, 'templates');
+const read = f => fs.readFileSync(path.join(TPL, f), 'utf8');
+const fwd = p => p.replace(/\\/g, '/');
+
+function render(text, vars) {
+  return text.replace(/\{\{(\w+)\}\}/g, (_, k) => (k in vars ? vars[k] : `{{${k}}}`));
+}
+
+function roleTemplate(role) {
+  const f = path.join(TPL, 'roles', `${role}.md`);
+  return fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : read('roles/generic.md');
+}
+
+function isGitRepo(dir) {
+  try {
+    execFileSync('git', ['-C', dir, 'rev-parse', '--git-dir'], { stdio: 'pipe' });
+    return true;
+  } catch { return false; }
+}
+
+function addWorktree(repo, dest, branch) {
+  if (!isGitRepo(repo)) throw new Error(`repo is not a git repository: ${repo}`);
+  let hasCommit = true;
+  try { execFileSync('git', ['-C', repo, 'rev-parse', 'HEAD'], { stdio: 'pipe' }); } catch { hasCommit = false; }
+  if (!hasCommit) throw new Error(`repo has no commits yet: ${repo}`);
+  let branchExists = true;
+  try { execFileSync('git', ['-C', repo, 'rev-parse', '--verify', branch], { stdio: 'pipe' }); } catch { branchExists = false; }
+  const args = branchExists ? ['worktree', 'add', dest, branch] : ['worktree', 'add', '-b', branch, dest];
+  execFileSync('git', ['-C', repo, ...args], { stdio: 'pipe' });
+}
+
+/**
+ * @param {object} o
+ * @param {string} o.name            lowercase id, e.g. "reviewer"
+ * @param {string} o.role            role key; matches templates/roles/<role>.md or uses generic
+ * @param {string} o.responsibilities free text inserted into AGENTS.md
+ * @param {string} [o.repo]          repo to create worktree from (default cfg.DEFAULT_REPO)
+ * @param {boolean} [o.worktree]     create workspace/ worktree (default true, except lead)
+ * @param {boolean} [o.announce]     post new-member message to lead (default true)
+ */
+function createAgent(o) {
+  const name = String(o.name || '').trim().toLowerCase();
+  const role = String(o.role || '').trim().toLowerCase();
+  const responsibilities = String(o.responsibilities || '').trim();
+  if (!store.NAME_RE.test(name)) throw new Error('name: lowercase letters, digits, dashes; 2-31 chars; starts with a letter');
+  if (['all', 'human'].includes(name)) throw new Error(`name "${name}" is reserved`);
+  if (!role) throw new Error('role required');
+  if (store.getAgent(name)) throw new Error(`agent ${name} already exists`);
+
+  const folder = path.join(cfg.AGENTS_DIR, name);
+  if (fs.existsSync(folder) && fs.readdirSync(folder).length) throw new Error(`folder not empty: ${folder}`);
+  const wantWorktree = o.worktree === undefined ? role !== 'lead' : !!o.worktree;
+  const repo = wantWorktree ? path.resolve(o.repo || cfg.DEFAULT_REPO) : null;
+  const branch = wantWorktree ? `agent/${name}` : null;
+
+  const vars = {
+    NAME: name,
+    ROLE: role,
+    RESPONSIBILITIES: responsibilities || '(none given — ask lead)',
+    HUB_URL: cfg.HUB_URL,
+    HUB_ROOT: fwd(cfg.REPO_ROOT),
+    REPO: repo ? fwd(repo) : '(none)',
+    WORKSPACE: wantWorktree ? 'workspace/ (git worktree, branch ' + branch + ')' : '(none — you do not edit code)',
+  };
+
+  fs.mkdirSync(path.join(folder, '.claude'), { recursive: true });
+  try {
+    const agentsMd = [render(read('protocol.md'), vars), render(roleTemplate(role), vars)].join('\n\n');
+    fs.writeFileSync(path.join(folder, 'AGENTS.md'), agentsMd);
+    fs.writeFileSync(path.join(folder, 'CLAUDE.md'), '@AGENTS.md\n');
+    fs.writeFileSync(path.join(folder, '.mcp.json'), render(read('mcp.json'), vars));
+    const settings = JSON.parse(render(read('settings.json'), vars));
+    if (role === 'lead') {
+      // Lead coordinates; it does not edit code.
+      settings.permissions.deny = [...(settings.permissions.deny || []), 'Edit', 'Write', 'NotebookEdit'];
+    }
+    fs.writeFileSync(path.join(folder, '.claude', 'settings.json'), JSON.stringify(settings, null, 2));
+    if (wantWorktree) addWorktree(repo, path.join(folder, 'workspace'), branch);
+  } catch (e) {
+    fs.rmSync(folder, { recursive: true, force: true });
+    throw e;
+  }
+
+  store.insertAgent({ name, role, responsibilities, folder, repo, worktree_branch: branch });
+  if (o.announce !== false && name !== 'lead' && store.getAgent('lead')) {
+    store.postMessage({
+      from: 'hub', to: ['lead'], type: 'info', certainty: 'confirmed',
+      subject: `New member: ${name} (${role})`,
+      body: `Responsibilities: ${responsibilities || '(none)'}\nFolder: ${folder}${branch ? `\nBranch: ${branch}` : ''}\nState: offline until started.`,
+    });
+  }
+  return store.getAgent(name);
+}
+
+module.exports = { createAgent };

@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "board": {
+      "command": "node",
+      "args": ["{{HUB_ROOT}}/mcp/board-mcp.js"],
+      "env": {
+        "HUB_AGENT": "{{NAME}}",
+        "HUB_URL": "{{HUB_URL}}"
+      }
+    }
+  }
+}

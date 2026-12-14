@@ -1,0 +1,11 @@
+# One-time setup: deps, git repo with initial commit, initial team.
+$ErrorActionPreference = 'Stop'
+$root = Split-Path $PSScriptRoot -Parent
+Set-Location $root
+npm install
+if (-not (Test-Path .git)) {
+  git init -b main
+  git add -A
+  git commit -m "Initial Agent-Hub"
+}
+node scripts/seed.js

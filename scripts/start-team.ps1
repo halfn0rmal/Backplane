@@ -1,0 +1,20 @@
+# Starts the hub (if not running) and every registered agent in its own window.
+param([string[]]$Only)
+$root = Split-Path $PSScriptRoot -Parent
+$hub = if ($env:HUB_URL) { $env:HUB_URL } else { 'http://127.0.0.1:4100' }
+
+function Test-Hub { try { Invoke-RestMethod "$hub/api/health" -TimeoutSec 2 | Out-Null; $true } catch { $false } }
+
+if (-not (Test-Hub)) {
+  Start-Process powershell -WorkingDirectory $root -ArgumentList '-NoExit','-Command',"`$Host.UI.RawUI.WindowTitle='agent-hub'; node server/index.js"
+  for ($i = 0; $i -lt 20 -and -not (Test-Hub); $i++) { Start-Sleep -Milliseconds 500 }
+  if (-not (Test-Hub)) { throw "hub did not start" }
+}
+
+$agents = Invoke-RestMethod "$hub/api/agents"
+foreach ($a in $agents) {
+  if ($Only -and $Only -notcontains $a.name) { continue }
+  $r = Invoke-RestMethod -Method Post "$hub/api/agents/$($a.name)/start"
+  Write-Output "$($a.name): pid $($r.pid) $($r.note)"
+}
+Start-Process $hub

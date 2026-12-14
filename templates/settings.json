@@ -1,0 +1,38 @@
+{
+  "enableAllProjectMcpServers": true,
+  "enabledMcpjsonServers": ["board"],
+  "permissions": {
+    "allow": [
+      "mcp__board__*",
+      "Bash(git *)",
+      "Bash(gh *)",
+      "Bash(npm *)",
+      "Bash(node *)",
+      "PowerShell(git *)",
+      "PowerShell(gh *)",
+      "PowerShell(npm *)",
+      "PowerShell(node *)"
+    ],
+    "deny": []
+  },
+  "env": {
+    "HUB_URL": "{{HUB_URL}}"
+  },
+  "hooks": {
+    "SessionStart": [
+      { "hooks": [ { "type": "command", "command": "node", "args": ["{{HUB_ROOT}}/hooks/hub-hook.js", "{{NAME}}", "session-start"], "timeout": 30 } ] }
+    ],
+    "UserPromptSubmit": [
+      { "hooks": [ { "type": "command", "command": "node", "args": ["{{HUB_ROOT}}/hooks/hub-hook.js", "{{NAME}}", "prompt"], "timeout": 15 } ] }
+    ],
+    "PostToolUse": [
+      { "matcher": "*", "hooks": [ { "type": "command", "command": "node", "args": ["{{HUB_ROOT}}/hooks/hub-hook.js", "{{NAME}}", "post-tool"], "timeout": 15 } ] }
+    ],
+    "Stop": [
+      { "hooks": [ { "type": "command", "command": "node", "args": ["{{HUB_ROOT}}/hooks/hub-hook.js", "{{NAME}}", "stop", "28800"], "timeout": 28800, "statusMessage": "waiting for board messages" } ] }
+    ],
+    "SessionEnd": [
+      { "hooks": [ { "type": "command", "command": "node", "args": ["{{HUB_ROOT}}/hooks/hub-hook.js", "{{NAME}}", "session-end"], "timeout": 10 } ] }
+    ]
+  }
+}
