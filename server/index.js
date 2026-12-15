@@ -62,8 +62,10 @@ app.get('/api/agents/:name/inbox', wrap(async (req, res) => {
   const wait = Math.min(Number(req.query.wait || 0), 10 * 60 * 1000);
   if (!wait) return store.takeInbox(name);
   const { promise, cancel } = store.waitForInbox(name, wait);
+  store.setListening(name, true);
   res.on('close', () => { if (!res.writableEnded) cancel(); });
-  const msgs = await promise;
+  let msgs;
+  try { msgs = await promise; } finally { store.setListening(name, false); }
   if (res.destroyed) return;   // client gone; cancel() ran before any messages were taken
   return msgs;
 }));

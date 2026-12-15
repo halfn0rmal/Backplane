@@ -67,7 +67,8 @@ function renderAgentsInner() {
     return `<article class="card ${esc(a.state)}">
       <div class="card-head"><span class="name">${esc(a.name)}</span><span class="role">${esc(a.role)}</span><span class="badge ${esc(a.state)}">${esc(a.state)}</span></div>
       <div class="task ${a.current_task ? '' : 'empty'}">${esc(a.current_task || 'no task')}</div>
-      <div class="meta">seen ${ago(a.last_seen)}${a.worktree_branch ? ` · ${esc(a.worktree_branch)}` : ''}${a.pid ? ` · pid ${a.pid}` : ''}</div>
+      ${a.state !== 'offline' && !a.listening ? `<div class="warn" title="Board messages reach this agent only after its current turn ends, or via tool calls while working.">not listening to board${a.state === 'idle' ? ' — idle at its prompt; type in its window or restart it' : ''}</div>` : ''}
+      <div class="meta">${a.listening ? '<span class="ok">listening</span> · ' : ''}seen ${ago(a.last_seen)}${a.worktree_branch ? ` · ${esc(a.worktree_branch)}` : ''}${a.pid ? ` · pid ${a.pid}` : ''}</div>
       <details><summary class="meta">responsibilities</summary><div class="resp">${esc(a.responsibilities)}</div><div class="meta">${esc(a.folder)}</div></details>
       ${a.blockers.map(blockerHtml).join('')}
       <div class="card-actions">

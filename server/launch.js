@@ -3,7 +3,9 @@ const { execFileSync } = require('child_process');
 const fs = require('fs');
 const store = require('./db');
 
-const psQuote = s => `'${String(s).replace(/'/g, "''")}'`;
+const STARTUP_PROMPT = 'Startup. Follow AGENTS.md. Act on any board messages shown above; if there are none and you have no task, end your turn.';
+
+const psQuote = s =>`'${String(s).replace(/'/g, "''")}'`;
 
 function alive(pid) {
   if (!pid) return false;
@@ -13,8 +15,9 @@ function alive(pid) {
 function start(agent) {
   if (alive(agent.pid)) return { ok: true, pid: agent.pid, note: 'already running' };
   if (!fs.existsSync(agent.folder)) throw new Error(`folder missing: ${agent.folder}`);
-  // Inner command runs in the new window: set title, cd to agent folder, run claude.
-  const inner = `$Host.UI.RawUI.WindowTitle = ${psQuote('agent: ' + agent.name)}; Set-Location -LiteralPath ${psQuote(agent.folder)}; claude`;
+  // Inner command runs in the new window: set title, cd to agent folder, run claude with a startup
+  // prompt. The prompt matters: the board watcher is the Stop hook, which only runs once a turn ends.
+  const inner = `$Host.UI.RawUI.WindowTitle = ${psQuote('agent: ' + agent.name)}; Set-Location -LiteralPath ${psQuote(agent.folder)}; claude ${psQuote(STARTUP_PROMPT)}`;
   const outer = `(Start-Process powershell -PassThru -WorkingDirectory ${psQuote(agent.folder)} -ArgumentList '-NoExit','-Command',${psQuote(inner)}).Id`;
   const pid = Number(execFileSync('powershell', ['-NoProfile', '-Command', outer], { encoding: 'utf8' }).trim());
   store.updateAgent(agent.name, { pid, state: 'idle', last_seen: Date.now() });

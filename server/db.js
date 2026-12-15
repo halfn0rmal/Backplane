@@ -65,10 +65,20 @@ function rowToMessage(r) {
 }
 
 // ---------- agents ----------
+// Agents whose Stop-hook watcher currently has a long-poll open (name -> open poll count).
+const listening = new Map();
+function setListening(name, on) {
+  const n = (listening.get(name) || 0) + (on ? 1 : -1);
+  if (n > 0) listening.set(name, n); else listening.delete(name);
+  emit('agents', listAgents());
+}
 function listAgents() {
   const agents = db.prepare('SELECT * FROM agents ORDER BY created_at').all();
   const open = db.prepare('SELECT * FROM blockers WHERE resolved_at IS NULL ORDER BY opened_at').all();
-  for (const a of agents) a.blockers = open.filter(b => b.agent === a.name);
+  for (const a of agents) {
+    a.blockers = open.filter(b => b.agent === a.name);
+    a.listening = listening.has(a.name);
+  }
   return agents;
 }
 function getAgent(name) {
@@ -210,7 +220,7 @@ function listBlockers({ open = true } = {}) {
 
 module.exports = {
   db, MESSAGE_TYPES, CERTAINTY, STATES, NAME_RE,
-  listAgents, getAgent, insertAgent, updateAgent, deleteAgent,
+  listAgents, setListening, getAgent, insertAgent, updateAgent, deleteAgent,
   postMessage, getMessage, listMessages, takeInbox, pendingFor, waitForInbox,
   raiseBlocker, resolveBlocker, listBlockers,
 };
