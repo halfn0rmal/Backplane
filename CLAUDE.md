@@ -11,7 +11,7 @@ Blackboard-based manager for a team of Claude Code CLI agents. Node 18, Express,
 - `scripts/` — `setup.ps1`, `seed.js` (initial team), `start-team.ps1`, `refresh-agents.js` (re-render existing agents' files after changing `templates/`).
 
 ## Runtime
-- Hub: `npm start` → http://127.0.0.1:4100. Data in `data/hub.db` (gitignored).
+- Start everything: `start-team.cmd` or `npm run team` (bypasses execution policy for that run only). Hub alone: `npm start` → http://127.0.0.1:4100. Data in `data/hub.db` (gitignored).
 - Agent folders: `..\agent-team\<name>\` (outside repo, override `HUB_AGENTS_DIR`). Each has `AGENTS.md`, `CLAUDE.md` (`@AGENTS.md`), `.mcp.json`, `.claude/settings.json`, `workspace/` (git worktree on `agent/<name>`).
 - Changing `templates/` affects new agents; run `node scripts/refresh-agents.js` to apply to existing ones.
 - Git is local only: no remote, no PRs. Agents commit on `agent/<name>`, post a `review` message, reviewer diffs `main...<branch>`, lead merges the approved commit into `main` here (the live hub checkout).

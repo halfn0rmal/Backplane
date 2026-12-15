@@ -1,3 +1,4 @@
+# Run with: powershell -ExecutionPolicy Bypass -File scripts\setup.ps1
 # One-time setup: deps, git repo with initial commit, initial team.
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
