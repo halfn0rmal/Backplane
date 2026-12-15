@@ -36,6 +36,31 @@ function addWorktree(repo, dest, branch) {
   execFileSync('git', ['-C', repo, ...args], { stdio: 'pipe' });
 }
 
+// (Re)writes AGENTS.md, CLAUDE.md, .mcp.json and .claude/settings.json from templates.
+// Does not touch workspace/.
+function writeAgentFiles(a) {
+  const vars = {
+    NAME: a.name,
+    ROLE: a.role,
+    RESPONSIBILITIES: a.responsibilities || '(none given — ask lead)',
+    HUB_URL: cfg.HUB_URL,
+    HUB_ROOT: fwd(cfg.REPO_ROOT),
+    REPO: a.repo ? fwd(a.repo) : '(none)',
+    WORKSPACE: a.worktree_branch ? `workspace/ (git worktree, branch ${a.worktree_branch})` : '(none — you do not edit code)',
+  };
+  fs.mkdirSync(path.join(a.folder, '.claude'), { recursive: true });
+  const agentsMd = [render(read('protocol.md'), vars), render(roleTemplate(a.role), vars)].join('\n\n');
+  fs.writeFileSync(path.join(a.folder, 'AGENTS.md'), agentsMd);
+  fs.writeFileSync(path.join(a.folder, 'CLAUDE.md'), '@AGENTS.md\n');
+  fs.writeFileSync(path.join(a.folder, '.mcp.json'), render(read('mcp.json'), vars));
+  const settings = JSON.parse(render(read('settings.json'), vars));
+  if (a.role === 'lead') {
+    // Lead coordinates; it does not edit code.
+    settings.permissions.deny = [...(settings.permissions.deny || []), 'Edit', 'Write', 'NotebookEdit'];
+  }
+  fs.writeFileSync(path.join(a.folder, '.claude', 'settings.json'), JSON.stringify(settings, null, 2));
+}
+
 /**
  * @param {object} o
  * @param {string} o.name            lowercase id, e.g. "reviewer"
@@ -60,28 +85,9 @@ function createAgent(o) {
   const repo = wantWorktree ? path.resolve(o.repo || cfg.DEFAULT_REPO) : null;
   const branch = wantWorktree ? `agent/${name}` : null;
 
-  const vars = {
-    NAME: name,
-    ROLE: role,
-    RESPONSIBILITIES: responsibilities || '(none given — ask lead)',
-    HUB_URL: cfg.HUB_URL,
-    HUB_ROOT: fwd(cfg.REPO_ROOT),
-    REPO: repo ? fwd(repo) : '(none)',
-    WORKSPACE: wantWorktree ? 'workspace/ (git worktree, branch ' + branch + ')' : '(none — you do not edit code)',
-  };
-
-  fs.mkdirSync(path.join(folder, '.claude'), { recursive: true });
+  fs.mkdirSync(folder, { recursive: true });
   try {
-    const agentsMd = [render(read('protocol.md'), vars), render(roleTemplate(role), vars)].join('\n\n');
-    fs.writeFileSync(path.join(folder, 'AGENTS.md'), agentsMd);
-    fs.writeFileSync(path.join(folder, 'CLAUDE.md'), '@AGENTS.md\n');
-    fs.writeFileSync(path.join(folder, '.mcp.json'), render(read('mcp.json'), vars));
-    const settings = JSON.parse(render(read('settings.json'), vars));
-    if (role === 'lead') {
-      // Lead coordinates; it does not edit code.
-      settings.permissions.deny = [...(settings.permissions.deny || []), 'Edit', 'Write', 'NotebookEdit'];
-    }
-    fs.writeFileSync(path.join(folder, '.claude', 'settings.json'), JSON.stringify(settings, null, 2));
+    writeAgentFiles({ name, role, responsibilities, folder, repo, worktree_branch: branch });
     if (wantWorktree) addWorktree(repo, path.join(folder, 'workspace'), branch);
   } catch (e) {
     fs.rmSync(folder, { recursive: true, force: true });
@@ -99,4 +105,4 @@ function createAgent(o) {
   return store.getAgent(name);
 }
 
-module.exports = { createAgent };
+module.exports = { createAgent, writeAgentFiles };

@@ -1,6 +1,6 @@
 // Agent Hub dashboard. Plain JS, no build.
 const state = { agents: [], messages: [], lastId: 0 };
-const TYPES = ['order', 'request', 'impact', 'info', 'blocker', 'pr', 'decision', 'status'];
+const TYPES = ['order', 'request', 'impact', 'info', 'blocker', 'review', 'decision', 'status'];
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));

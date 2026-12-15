@@ -50,7 +50,7 @@ CREATE TABLE IF NOT EXISTS cursors (
 );
 `);
 
-const MESSAGE_TYPES = ['order', 'request', 'impact', 'info', 'blocker', 'pr', 'decision', 'status'];
+const MESSAGE_TYPES = ['order', 'request', 'impact', 'info', 'blocker', 'review', 'decision', 'status'];
 const CERTAINTY = ['confirmed', 'unverified'];
 const STATES = ['offline', 'idle', 'working', 'blocked'];
 const NAME_RE = /^[a-z][a-z0-9-]{1,30}$/;

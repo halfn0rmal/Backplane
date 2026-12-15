@@ -5,11 +5,9 @@
     "allow": [
       "mcp__board__*",
       "Bash(git *)",
-      "Bash(gh *)",
       "Bash(npm *)",
       "Bash(node *)",
       "PowerShell(git *)",
-      "PowerShell(gh *)",
       "PowerShell(npm *)",
       "PowerShell(node *)"
     ],

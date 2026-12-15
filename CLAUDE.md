@@ -8,12 +8,13 @@ Blackboard-based manager for a team of Claude Code CLI agents. Node 18, Express,
 - `hooks/hub-hook.js` — Claude Code hooks for each agent: status + message delivery. `stop` mode long-polls the inbox and wakes the agent with `decision: block`.
 - `templates/` — `protocol.md` (shared rules) + `roles/<role>.md` → generated `AGENTS.md`; `settings.json`, `mcp.json` → agent `.claude/settings.json`, `.mcp.json`. `{{VAR}}` placeholders rendered by `scaffold.js`.
 - `public/` — dashboard.
-- `scripts/` — `setup.ps1`, `seed.js` (initial team), `start-team.ps1`.
+- `scripts/` — `setup.ps1`, `seed.js` (initial team), `start-team.ps1`, `refresh-agents.js` (re-render existing agents' files after changing `templates/`).
 
 ## Runtime
 - Hub: `npm start` → http://127.0.0.1:4100. Data in `data/hub.db` (gitignored).
 - Agent folders: `..\agent-team\<name>\` (outside repo, override `HUB_AGENTS_DIR`). Each has `AGENTS.md`, `CLAUDE.md` (`@AGENTS.md`), `.mcp.json`, `.claude/settings.json`, `workspace/` (git worktree on `agent/<name>`).
-- Changing `templates/` affects only agents created afterwards.
+- Changing `templates/` affects new agents; run `node scripts/refresh-agents.js` to apply to existing ones.
+- Git is local only: no remote, no PRs. Agents commit on `agent/<name>`, post a `review` message, reviewer diffs `main...<branch>`, lead merges the approved commit into `main` here (the live hub checkout).
 
 ## API contract
 Hooks and board-mcp depend on: `POST /api/agents/:name/status`, `GET /api/agents/:name/inbox[?wait=ms|peek=1]`, `GET|POST /api/messages`, `GET|POST /api/blockers`, `POST /api/blockers/:id/resolve`, `GET /api/agents`. Changing these breaks running agents.

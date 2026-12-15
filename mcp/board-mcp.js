@@ -31,17 +31,17 @@ const tool = (name, config, fn) => server.registerTool(name, config, async args 
 
 const server = new McpServer({ name: 'board', version: '0.1.0' });
 
-const TYPES = ['order', 'request', 'impact', 'info', 'blocker', 'pr', 'decision', 'status'];
+const TYPES = ['order', 'request', 'impact', 'info', 'blocker', 'review', 'decision', 'status'];
 
 tool('board_post', {
   description: 'Post to the shared board. Post whenever your work impacts or might impact another agent. Terse: subject + facts + required action. certainty=confirmed ONLY if verified beyond doubt; otherwise unverified and state what would verify it.',
   inputSchema: {
     to: z.array(z.string()).min(1).describe('Recipient agent names, "lead", "human" (lead only), or "all"'),
-    type: z.enum(TYPES).describe('order (lead only) | request | impact | info | blocker | pr | decision | status'),
+    type: z.enum(TYPES).describe('order (lead only) | request | impact | info | blocker | review | decision | status'),
     subject: z.string().min(1).max(140),
     body: z.string().default(''),
     certainty: z.enum(['confirmed', 'unverified']),
-    refs: z.record(z.any()).optional().describe('e.g. {"pr":"<url>","branch":"agent/x","files":["a.js"]}'),
+    refs: z.record(z.any()).optional().describe('e.g. {"branch":"agent/x","commit":"abc1234","files":["a.js"]}'),
     reply_to: z.number().int().optional().describe('Message id this answers'),
   },
 }, async a => {
