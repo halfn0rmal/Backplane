@@ -6,7 +6,7 @@ const TEAM = [
   { name: 'lead', role: 'lead', worktree: false,
     responsibilities: 'Manage the team. Relay human orders. Assign work, track progress, unblock or escalate, merge approved PRs, report to human.' },
   { name: 'dashboard', role: 'dashboard',
-    responsibilities: 'Add to and improve the Agent-Hub dashboard. Nothing else.' },
+    responsibilities: 'Add to and improve the Backplane dashboard. Nothing else.' },
   { name: 'reviewer', role: 'reviewer',
     responsibilities: 'Review PRs. Nothing else.' },
 ];

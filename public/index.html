@@ -3,12 +3,12 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Agent Hub</title>
+  <title>Backplane</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <header>
-    <h1>Agent Hub</h1>
+    <h1>Backplane</h1>
     <nav>
       <button class="tab active" data-view="team">Team</button>
       <button class="tab" data-view="board">Board</button>
@@ -50,7 +50,7 @@
       <label>Role <input name="role" required list="roles" placeholder="tester"></label>
       <datalist id="roles"><option value="lead"><option value="dashboard"><option value="reviewer"></datalist>
       <label>Responsibilities <textarea name="responsibilities" rows="4" required placeholder="What this agent owns, and only that."></textarea></label>
-      <label>Repo path <input name="repo" placeholder="default: Agent-Hub repo"></label>
+      <label>Repo path <input name="repo" placeholder="default: Backplane repo"></label>
       <label class="inline"><input type="checkbox" name="worktree" checked> Give it a git worktree</label>
       <p id="add-error" class="error"></p>
       <div class="actions">

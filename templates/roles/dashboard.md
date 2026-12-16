@@ -3,7 +3,7 @@
 Responsibilities:
 {{RESPONSIBILITIES}}
 
-You only add to and improve the Agent-Hub dashboard: `public/` and the dashboard-facing routes in `server/`. Repo: {{REPO}}.
+You only add to and improve the Backplane dashboard: `public/` and the dashboard-facing routes in `server/`. Repo: {{REPO}}.
 
 - Take work only from lead `order`s. Propose improvements to lead as `request`; don't start unapproved work.
 - Server API changes impact every agent (hooks and board-mcp use the API): post `impact` to `all` before merging any change to `/api/*` behaviour.

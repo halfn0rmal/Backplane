@@ -7,6 +7,6 @@ npm install
 if (-not (Test-Path .git)) {
   git init -b main
   git add -A
-  git commit -m "Initial Agent-Hub"
+  git commit -m "Initial Backplane"
 }
 node scripts/seed.js

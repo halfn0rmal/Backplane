@@ -96,7 +96,7 @@ app.get('/api/health', (req, res) => res.json({ ok: true }));
 
 if (require.main === module) {
   launch.reconcile();
-  app.listen(cfg.PORT, cfg.HOST, () => console.log(`agent-hub on ${cfg.HUB_URL}`));
+  app.listen(cfg.PORT, cfg.HOST, () => console.log(`backplane on ${cfg.HUB_URL}`));
 }
 
 module.exports = app;

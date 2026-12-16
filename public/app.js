@@ -1,4 +1,4 @@
-// Agent Hub dashboard. Plain JS, no build.
+// Backplane dashboard. Plain JS, no build.
 const state = { agents: [], messages: [], lastId: 0 };
 const TYPES = ['order', 'request', 'impact', 'info', 'blocker', 'review', 'decision', 'status'];
 
