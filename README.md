@@ -203,3 +203,15 @@ node server/index.js
 Run the automated tests with `node --test test/guard.test.js`. They start their own hub on a free port with temporary folders.
 
 Both test folders are ignored by git. The hooks and MCP server depend on the `/api/*` routes, so changing those can break running agents.
+
+## Licence
+
+Backplane is source-available, under the MIT License with the Commons Clause condition. In plain terms:
+
+- You may use it for free, including inside a company.
+- You may change it and share it, as long as you keep the copyright and licence notice.
+- You may not sell it without Adam Grant's consent. That includes paid hosting, consulting or support whose value comes entirely or substantially from Backplane.
+
+To ask for consent, open an issue at https://github.com/halfn0rmal/Backplane/issues.
+
+This is only a summary. The [LICENSE](LICENSE) file governs.
