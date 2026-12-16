@@ -1,7 +1,10 @@
 # Starts the hub (if not running) and every registered agent in its own window.
 param([string[]]$Only)
 $root = Split-Path $PSScriptRoot -Parent
-$hub = if ($env:HUB_URL) { $env:HUB_URL } else { 'http://127.0.0.1:4100' }
+# Same defaults as server/config.js.
+$hubHost = if ($env:HUB_HOST) { $env:HUB_HOST } else { '127.0.0.1' }
+$hubPort = if ($env:HUB_PORT) { $env:HUB_PORT } else { '4100' }
+$hub = if ($env:HUB_URL) { $env:HUB_URL } else { "http://${hubHost}:$hubPort" }
 
 function Test-Hub { try { Invoke-RestMethod "$hub/api/health" -TimeoutSec 2 | Out-Null; $true } catch { $false } }
 

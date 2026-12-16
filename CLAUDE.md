@@ -14,7 +14,7 @@ Blackboard-based manager for a team of Claude Code CLI agents. Node 18, Express,
 - Start everything: `start-team.cmd` or `npm run team` (bypasses execution policy for that run only). Hub alone: `npm start` → http://127.0.0.1:4100. Data in `data/hub.db` (gitignored).
 - Agent folders: `..\agent-team\<name>\` (outside repo, override `HUB_AGENTS_DIR`). Each has `AGENTS.md`, `CLAUDE.md` (`@AGENTS.md`), `.mcp.json`, `.claude/settings.json`, `workspace/` (git worktree on `agent/<name>`).
 - Changing `templates/` affects new agents; run `node scripts/refresh-agents.js` to apply to existing ones.
-- Git is local only: no remote, no PRs. Agents commit on `agent/<name>`, post a `review` message, reviewer diffs `main...<branch>`, lead merges the approved commit into `main` here (the live hub checkout).
+- Git is local only: no remote, no PRs. Agents commit on `agent/<name>`, post a `review` message, reviewer diffs `main...<commit>`, lead merges the approved commit into `main` of that repo. Review messages carry `repo` in refs, since agents can work on different repos. For this repo, the `main` checkout is the live hub.
 
 ## API contract
 Hooks and board-mcp depend on: `POST /api/agents/:name/status`, `GET /api/agents/:name/inbox[?wait=ms|peek=1]`, `GET|POST /api/messages`, `GET|POST /api/blockers`, `POST /api/blockers/:id/resolve`, `GET /api/agents`. Changing these breaks running agents.

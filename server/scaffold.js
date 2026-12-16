@@ -45,6 +45,7 @@ function writeAgentFiles(a) {
     RESPONSIBILITIES: a.responsibilities || '(none given — ask lead)',
     HUB_URL: cfg.HUB_URL,
     HUB_ROOT: fwd(cfg.REPO_ROOT),
+    FOLDER: fwd(a.folder),
     REPO: a.repo ? fwd(a.repo) : '(none)',
     WORKSPACE: a.worktree_branch ? `workspace/ (git worktree, branch ${a.worktree_branch})` : '(none — you do not edit code)',
   };
