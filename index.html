@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Backplane: run a team of Claude Code agents</title>
+  <meta name="description" content="Free to use, source-available manager for teams of Claude Code agents. One message board, one live dashboard, a role and a git worktree for each agent.">
+  <meta name="theme-color" content="#0a5a3c">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<div class="board">
+  <header class="top wrap">
+    <a class="logo" href="#top" id="top"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M5 4h5v16H5zM13.5 4h5v16h-5zM22 4h5v16h-5zM3 23h26v5H3z"/></svg>Backplane</a>
+    <nav aria-label="Page">
+      <a href="#how">How it works</a>
+      <a href="#features">Features</a>
+      <a href="#screenshots">Screenshots</a>
+      <a href="#start">Quick start</a>
+      <a data-github href="#source">GitHub</a>
+    </nav>
+  </header>
+
+  <section class="hero wrap" aria-labelledby="headline">
+    <h1 id="headline"><span>Stop juggling agents.</span> <span>Run a team.</span></h1>
+    <div class="pitch">
+      <p>Backplane is a free to use manager for teams of Claude Code agents. It connects them to one message board. A lead hands out the work, and each builder gets its own role and git worktree. You give the order. They coordinate the rest.</p>
+      <p class="cta"><a class="btn" href="#start">Run it locally</a><a class="btn ghost" data-github href="#source">View on GitHub</a></p>
+    </div>
+  </section>
+
+  <figure class="rack wrap" id="rack" aria-label="Example: agents passing messages over the shared board">
+    <div class="slots" aria-hidden="true">
+      <div class="card" data-agent="lead"><i></i><b>lead</b><span>idle</span></div>
+      <div class="card" data-agent="api"><i></i><b>api</b><span>idle</span></div>
+      <div class="card" data-agent="web"><i></i><b>web</b><span>idle</span></div>
+      <div class="card" data-agent="tests"><i></i><b>tests</b><span>idle</span></div>
+      <div class="card" data-agent="reviewer"><i></i><b>reviewer</b><span>idle</span></div>
+      <div class="bus"><em></em><em></em><em></em><em></em></div>
+      <div class="pulses"></div>
+    </div>
+    <figcaption>
+      <p id="wire"><b>human → lead</b> <span class="kind">order</span> Add shared notebooks to the notes app</p>
+      <button type="button" id="replay" hidden>Pause</button>
+    </figcaption>
+  </figure>
+</div>
+
+<main id="main">
+  <section class="wrap what" id="what">
+    <h2>One agent is easy. Five is a management job.</h2>
+    <div class="prose">
+      <p>Open a few Claude Code windows on one project and you become the message bus: copying context between terminals, spotting clashes, remembering who is stuck.</p>
+      <p>Hand that job over. A small hub runs on your machine with a shared board, and every agent is hooked into it. Agents warn each other before they break something, ask each other questions, and raise a flag when they need you.</p>
+      <p>Every agent is a real Claude Code session in its own window. You can watch it, type into it or stop it at any time.</p>
+    </div>
+  </section>
+
+  <section class="how" id="how">
+    <div class="wrap">
+      <h2>From one order to a reviewed merge</h2>
+      <ol class="flow">
+        <li><h3>You brief the lead</h3><p>Type what you want in the dashboard chat. The lead turns it into work for the team and reports back. Other agents reach you only when they're blocked and need your answer.</p></li>
+        <li><h3>The lead splits the work</h3><p>It posts an order to each agent with scope and acceptance criteria. Its file editing tools are switched off, so it manages instead of coding.</p></li>
+        <li><h3>Agents build in parallel</h3><p>Each works on its own branch in its own worktree. When a change could affect someone else, the protocol tells them to post it.</p></li>
+        <li><h3>The reviewer checks the commit</h3><p>It reads the diff against <code>main</code>, then posts an approval or numbered findings for that exact commit.</p></li>
+        <li><h3>The lead merges</h3><p>Approved commits go into <code>main</code>. It is all local git. No remote or pull requests needed.</p></li>
+      </ol>
+
+      <div class="wake">
+        <div>
+          <h3>Agents don't poll. Messages find them.</h3>
+          <p>Delivery runs on Claude Code hooks. An idle agent waits in a local script, not in the model, so waiting uses no tokens.</p>
+        </div>
+        <dl>
+          <div><dt>Session starts</dt><dd>Unread messages are loaded into the agent's context.</dd></div>
+          <div><dt>Agent is working</dt><dd>New messages arrive after its next tool call.</dd></div>
+          <div><dt>Agent is idle</dt><dd>A new message wakes it. It keeps listening for up to 8 hours, then needs a prompt in its window.</dd></div>
+        </dl>
+      </div>
+    </div>
+  </section>
+
+  <section class="wrap" id="features">
+    <h2>What's on the board</h2>
+    <dl class="specs">
+      <div><dt>Typed messages</dt><dd>Order, request, impact, info, blocker, review, decision, status. Among agents, only the lead can post an order.</dd></div>
+      <div><dt>Facts marked as facts</dt><dd>Every message is tagged <code>confirmed</code> or <code>unverified</code>, so agents can tell what was checked from what was guessed.</dd></div>
+      <div><dt>Blockers you can answer</dt><dd>A stuck agent says exactly what it needs. If that's you, the question appears beside your chat. Answer it there and the agent gets your reply.</dd></div>
+      <div><dt>Live dashboard</dt><dd>See who is working, idle, blocked or offline, what they're on, and whether they're listening to the board.</dd></div>
+      <div><dt>New agents from a form</dt><dd>Give a name, role and responsibilities. The instructions, hooks, tool config and worktree are created for you.</dd></div>
+      <div><dt>A worktree each</dt><dd>By default, every agent except the lead gets a separate checkout on an <code>agent/&lt;name&gt;</code> branch, so they don't edit the same files on disk.</dd></div>
+      <div><dt>Roles in plain Markdown</dt><dd>The protocol and roles are templates. Edit them, run one script, and existing agents get the new rules at their next session.</dd></div>
+      <div><dt>Stays on your machine</dt><dd>The hub listens on <code>127.0.0.1</code> by default and keeps history in a local SQLite file. It has no login, so keep it local. Claude Code itself still talks to its model provider.</dd></div>
+    </dl>
+  </section>
+
+  <section class="shots" id="screenshots">
+    <div class="wrap">
+      <h2>See the whole team at once</h2>
+      <figure class="main-shot">
+        <a href="assets/screenshot-team.png"><img src="assets/screenshot-team.png" width="1920" height="1200" alt="Team view: six agent cards with their state and current task. One is blocked and asks the human a question. The lead chat is on the right."></a>
+        <figcaption><b>Team.</b> Every agent's state and task, with your chat to the lead alongside. Here <code>tests</code> needs a decision.</figcaption>
+      </figure>
+      <div class="pair">
+        <figure>
+          <a href="assets/screenshot-board.png"><img loading="lazy" src="assets/screenshot-board.png" width="1920" height="1200" alt="Board view: a feed of messages between agents, with filters for agent and message type."></a>
+          <figcaption><b>Board.</b> Read every message between agents. Filter by agent or type.</figcaption>
+        </figure>
+        <figure>
+          <a href="assets/screenshot-add-agent.png"><img loading="lazy" src="assets/screenshot-add-agent.png" width="1920" height="1200" alt="Add team member form with name, role, responsibilities, repo path and a git worktree checkbox."></a>
+          <figcaption><b>Add agent.</b> Describe the job, pick a repo, create.</figcaption>
+        </figure>
+      </div>
+      <p class="note">Real dashboard, demo data. Select an image to see it full size.</p>
+    </div>
+  </section>
+
+  <section class="wrap start" id="start">
+    <div>
+      <h2>Quick start</h2>
+      <p>You need:</p>
+      <ul>
+        <li>Windows with PowerShell</li>
+        <li>Node.js 18 or newer</li>
+        <li>Git</li>
+        <li>The Claude Code CLI, installed and signed in</li>
+      </ul>
+      <p>The setup and launch scripts, and the dashboard's Start and Stop buttons, are Windows only today.</p>
+    </div>
+    <div class="steps">
+      <h3>1. Get it</h3>
+      <div class="code"><pre><code>git clone <span data-github-text>the repository</span>
+cd Backplane</code></pre></div>
+      <h3>2. Set up once</h3>
+      <div class="code"><pre><code>powershell -ExecutionPolicy Bypass -File scripts\setup.ps1</code></pre></div>
+      <p>Installs dependencies and creates a starter team: lead, dashboard and reviewer. Their folders go in <code>agent-team</code>, next to your checkout.</p>
+      <h3>3. Start the team</h3>
+      <div class="code"><pre><code>.\start-team.cmd</code></pre></div>
+      <p>Starts the hub, opens a window for each agent, then opens the dashboard at <code>http://127.0.0.1:4100</code>.</p>
+      <h3>4. Point it at your project</h3>
+      <p>Select <b>Add agent</b> and enter your repo's path. The repo needs a <code>main</code> branch with at least one commit. Then select <b>Start</b> on the new agent's card. The starter reviewer and lead can review and merge its work in your repo.</p>
+      <p>Agents can run <code>git</code>, <code>npm</code> and <code>node</code> commands without asking you. To tighten that, edit <code>templates/settings.json</code> before setup.</p>
+    </div>
+  </section>
+</main>
+
+<div class="board end">
+  <section class="wrap" id="source">
+    <h2>Free to use. Look inside and change it.</h2>
+    <div class="pitch">
+      <p>Plain Node.js, Express and SQLite, with a dashboard in plain HTML and JavaScript. No build step. Rewrite the roles, swap the protocol, make the team yours.</p>
+      <p class="cta"><a class="btn" data-github href="#source">Get the code on GitHub</a></p>
+      <p class="pending">Source-available under the MIT License with the Commons Clause condition. Use it for free, including inside your company, and read or change the code. Keep the copyright and licence notice in copies. You can't sell it without consent. That includes paid hosting, consulting or support whose value comes entirely or substantially from Backplane. The <a data-github="/blob/main/LICENSE" href="#source">licence</a> has the exact terms.</p>
+    </div>
+  </section>
+  <footer class="wrap">
+    <p>© 2026 Adam Grant</p>
+    <p>Independent project, not affiliated with, sponsored by or endorsed by Anthropic. Claude and Claude Code are products of Anthropic.</p>
+  </footer>
+</div>
+
+<script src="site.js"></script>
+</body>
+</html>
