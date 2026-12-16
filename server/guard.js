@@ -20,6 +20,13 @@ const HOSTS = new Set([...ORIGINS].map(o => new URL(o).host));
 
 const deny = (res, error) => res.status(403).json({ error });
 
+// Every response, including 403s. Clicks inside a framed dashboard are same-origin, so the checks
+// below can't catch clickjacking.
+function denyFraming(req, res, next) {
+  res.set({ 'X-Frame-Options': 'DENY', 'Content-Security-Policy': "frame-ancestors 'none'" });
+  next();
+}
+
 // Every route. A rebinding attack reaches the hub with the attacker's hostname in Host.
 function checkHost(req, res, next) {
   if (!HOSTS.has(String(req.headers.host || '').toLowerCase())) return deny(res, 'host not allowed');
@@ -36,4 +43,4 @@ function checkOrigin(req, res, next) {
   next();
 }
 
-module.exports = { checkHost, checkOrigin, ownOrigins };
+module.exports = { denyFraming, checkHost, checkOrigin, ownOrigins };
