@@ -119,7 +119,7 @@ To set up the whole team for your project instead, do this after cloning and bef
 2. Set `HUB_DEFAULT_REPO` to your repo's path.
 3. Run setup as shown in [Install](#install).
 
-Each repo needs a branch called `main`. The lead merges in the checkout that has `main` checked out, and asks you for help if there isn't one or it has uncommitted changes.
+Each repo needs a branch called `main`. The lead merges in the checkout that has `main` checked out, and asks you for help if there isn't one or a tracked file has uncommitted changes.
 
 ### Changing templates
 
