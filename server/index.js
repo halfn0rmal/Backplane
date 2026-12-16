@@ -5,8 +5,11 @@ const sse = require('./sse');
 const store = require('./db');
 const { createAgent } = require('./scaffold');
 const launch = require('./launch');
+const { checkHost, checkOrigin } = require('./guard');
 
 const app = express();
+app.use(checkHost);
+app.use('/api', checkOrigin);
 app.use(express.json({ limit: '1mb' }));
 app.use(express.static(path.join(cfg.REPO_ROOT, 'public')));
 

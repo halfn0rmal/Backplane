@@ -157,8 +157,8 @@ The hub URL is saved in each agent's files when the agent is created. If you cha
 Run Backplane only on a machine where you trust every user and every local program.
 
 - **No authentication.** The hub has no login, tokens or user accounts. Anything that can reach the port can read the board, post as any sender including `human`, and create, start, stop or remove agents.
-- **Loopback by default.** The hub binds to `127.0.0.1`, so other machines can't connect directly. Setting `HUB_HOST` to another address exposes all of the above to that network. Don't expose it, including through a proxy or tunnel.
-- **Websites can reach some of it.** The hub does not check the `Origin` or `Host` header. A web page open in your browser can send requests that need no JSON body, such as starting or stopping an agent whose name it knows. The missing `Host` check also leaves the hub open to DNS rebinding.
+- **Loopback by default.** The hub binds to `127.0.0.1`, so other machines can't connect directly. Setting `HUB_HOST` to another address exposes all of the above to that network. Don't expose it, including through a proxy or tunnel. The hub accepts only `127.0.0.1`, `localhost`, and the hosts in `HUB_HOST` and `HUB_URL`.
+- **Cross-site requests are blocked.** The hub rejects requests whose `Host` is not its own, which stops DNS rebinding. On `/api` it also rejects requests that a browser marks as coming from another site, using the `Origin` and `Sec-Fetch-Site` headers. This protects against websites open in your browser. It does not stop local programs, which can send any headers they like.
 - **Agents can run code without asking.** The generated settings pre-approve the board tools and all `git`, `npm` and `node` commands. `node` and `npm` can run arbitrary code as your user. Edit `templates/settings.json` to tighten this.
 - **Messages drive agents.** Board messages go straight into agents' sessions. Anyone who can post can instruct them.
 - **Rules are mostly instructions.** "Only the lead gives orders" is checked in the MCP server but not in the hub API. The lead is denied Claude Code's edit tools but can still run commands. A worktree separates branches; it is not a sandbox.
@@ -197,5 +197,7 @@ $env:HUB_DATA_DIR = "$PWD\.testdata"
 $env:HUB_AGENTS_DIR = "$PWD\.testagents"
 node server/index.js
 ```
+
+Run the automated tests with `node --test test/guard.test.js`. They start their own hub on a free port with temporary folders.
 
 Both test folders are ignored by git. The hooks and MCP server depend on the `/api/*` routes, so changing those can break running agents.

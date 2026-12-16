@@ -41,7 +41,7 @@ tool('board_post', {
     subject: z.string().min(1).max(140),
     body: z.string().default(''),
     certainty: z.enum(['confirmed', 'unverified']),
-    refs: z.record(z.any()).optional().describe('e.g. {"branch":"agent/x","commit":"abc1234","files":["a.js"]}'),
+    refs: z.record(z.string(), z.any()).optional().describe('e.g. {"branch":"agent/x","commit":"abc1234","files":["a.js"]}'),
     reply_to: z.number().int().optional().describe('Message id this answers'),
   },
 }, async a => {
