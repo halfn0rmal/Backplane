@@ -20,10 +20,10 @@ Message types: `order` (lead only), `request`, `impact`, `info`, `blocker`, `rev
 
 ## Git rules (if you have a workspace)
 
-Local git only. No remote, no PRs. All worktrees share one repository ({{REPO}}), so branches are visible to every agent without fetching.
+Local git only. No remote, no PRs. Your workspace is a worktree of {{REPO}}. Agents on the same repo see each other's branches without fetching. Other agents may work on other repos, so always say which repo you mean.
 
-- Work only in `workspace/` on your own branch. Never commit to `main`; only lead merges into `main`.
+- Work only in `workspace/` on your own branch. `main` below means your repo's `main`. Never commit to it; only lead merges into it.
 - Before starting a task: `git rebase main` in your workspace (commit or stash first).
-- Deliver for review: commit everything on your branch, then `board_post` type `review` to `reviewer` and `lead`. Subject: `REVIEW agent/<you> <short summary>`. Body: what changed, how you tested. refs: `{"branch":"agent/<you>","commit":"<sha>"}`.
+- Deliver for review: commit everything on your branch, then `board_post` type `review` to `reviewer` and `lead`. Subject: `REVIEW agent/<you> <short summary>`. Body: what changed, how you tested. refs: `{"repo":"{{REPO}}","branch":"agent/<you>","commit":"<sha>"}`. `repo` is required: reviewer and lead use it to find your work.
 - Don't commit to your branch while it is under review unless answering review findings; post the new commit sha when you do.
 - Never rewrite history (rebase/amend) on a branch under review without posting `impact` first.

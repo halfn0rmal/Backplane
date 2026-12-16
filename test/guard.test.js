@@ -29,23 +29,23 @@ const freePort = () => new Promise((resolve, reject) => {
 });
 
 // http.request, because fetch does not allow setting Host. Resolves at headers for event streams.
-function request(method, url, { headers = {}, body } = {}) {
+function request(method, url, { headers = {}, body, raw } = {}) {
   return new Promise((resolve, reject) => {
-    const data = body === undefined ? undefined : JSON.stringify(body);
+    const data = body === undefined ? raw : JSON.stringify(body);
     const req = http.request({
       host: '127.0.0.1', port, method, path: url, agent: false,
       headers: { ...(data ? { 'Content-Type': 'application/json' } : {}), ...headers },
     }, res => {
       if (String(res.headers['content-type']).includes('event-stream')) {
         res.destroy();
-        return resolve({ status: res.statusCode });
+        return resolve({ status: res.statusCode, headers: res.headers });
       }
       let text = '';
       res.on('data', c => { text += c; });
       res.on('end', () => {
         let json;
         try { json = JSON.parse(text); } catch { /* not JSON */ }
-        resolve({ status: res.statusCode, text, json });
+        resolve({ status: res.statusCode, headers: res.headers, text, json });
       });
     });
     req.on('error', reject);
@@ -148,6 +148,21 @@ test('cross-site inbox reads are rejected and leave the message unread', async (
     assert.deepStrictEqual(await unread(), ['keep me']);
   }
   assert.deepStrictEqual((await inbox({})).json.map(m => m.subject), ['keep me']);
+});
+
+test('every response forbids framing', async () => {
+  const checks = [
+    ['GET', '/', 200], ['GET', '/app.js', 200], ['GET', '/api/agents', 200], ['GET', '/api/events', 200],
+    ['GET', '/missing', 404], ['GET', '/api/agents/nobody', 404],
+    ['GET', '/', 403, { Host: 'evil.example' }], ['POST', '/api/agents/lead/stop', 403, { Origin: EVIL }],
+  ];
+  checks.push(['POST', '/api/messages', 400, { 'Content-Type': 'application/json', 'Content-Length': 1 }, '{']);
+  for (const [method, url, status, headers, raw] of checks) {
+    const r = await request(method, url, { headers, raw });
+    assert.strictEqual(r.status, status, url);
+    assert.strictEqual(r.headers['x-frame-options'], 'DENY', url);
+    assert.match(r.headers['content-security-policy'], /frame-ancestors 'none'/, url);
+  }
 });
 
 test('dashboard requests are accepted', async () => {

@@ -5,9 +5,10 @@ const sse = require('./sse');
 const store = require('./db');
 const { createAgent } = require('./scaffold');
 const launch = require('./launch');
-const { checkHost, checkOrigin } = require('./guard');
+const { denyFraming, checkHost, checkOrigin } = require('./guard');
 
 const app = express();
+app.use(denyFraming);
 app.use(checkHost);
 app.use('/api', checkOrigin);
 app.use(express.json({ limit: '1mb' }));
@@ -96,6 +97,13 @@ app.post('/api/blockers/:id/resolve', wrap(req => store.resolveBlocker({
 })));
 
 app.get('/api/health', (req, res) => res.json({ ok: true }));
+
+// Express's own error pages replace the Content-Security-Policy header, so errors are answered here.
+app.use((req, res) => res.status(404).json({ error: 'not found' }));
+app.use((err, req, res, next) => {
+  if (res.headersSent) return next(err);
+  res.status(err.status || 500).json({ error: err.message });
+});
 
 if (require.main === module) {
   launch.reconcile();

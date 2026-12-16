@@ -46,7 +46,7 @@ The `Stop` hook waits up to about 8 hours. After that the agent sits at its prom
 2. The lead sends an `order` to an agent.
 3. The agent commits on its own branch and posts a `review` message.
 4. The reviewer checks the diff and replies `APPROVE` or `CHANGES`.
-5. The lead merges the approved commit into `main`.
+5. The lead merges the approved commit into that repo's `main`.
 
 Agents follow this flow because their generated `AGENTS.md` tells them to. The hub does not enforce it. All git work is local: the flow uses no remote and no pull requests.
 
@@ -111,14 +111,15 @@ Then delete the rest of the agent's folder.
 
 ### Using it on your own project
 
-Out of the box the team works on Backplane itself. The Add agent form accepts any repo, but the lead's merge instructions in `templates/roles/lead.md` point at the Backplane checkout, and the reviewer's worktree belongs to a single repo. For another project, do this after cloning and before running setup:
+Out of the box the team works on Backplane itself. To add an agent for another project, put that repo's path in **Repo path** on the Add agent form. Agents on different repos can share one team: review messages name the repo, the reviewer checks that repo, and the lead merges there.
 
-1. Edit the merge instructions in `templates/roles/lead.md` to use your repo's path.
-2. Edit the team in `scripts/seed.js`. The `dashboard` agent only makes sense for Backplane.
-3. Set `HUB_DEFAULT_REPO` to your repo's path.
-4. Run `scripts\setup.ps1`.
+To set up the whole team for your project instead, do this after cloning and before running setup:
 
-The instructions assume your main branch is called `main`.
+1. Edit the team in `scripts/seed.js`. The `dashboard` agent only makes sense for Backplane.
+2. Set `HUB_DEFAULT_REPO` to your repo's path.
+3. Run setup as shown in [Install](#install).
+
+Each repo needs a branch called `main`. The lead merges in the checkout that has `main` checked out, and asks you for help if there isn't one or it has uncommitted changes.
 
 ### Changing templates
 
@@ -143,12 +144,13 @@ Set these as environment variables before running setup, the hub or the scripts.
 | `HUB_AGENTS_DIR` | `..\agent-team` | Where agent folders are created |
 | `HUB_DEFAULT_REPO` | the Backplane clone | Repo used when an agent is created without one |
 
-`start-team.cmd` reads `HUB_URL`, not `HUB_PORT`, to find the hub. To use another port, set both:
+To use another port, set `HUB_PORT`:
 
 ```powershell
 $env:HUB_PORT = '4200'
-$env:HUB_URL  = 'http://127.0.0.1:4200'
 ```
+
+If `HUB_URL` is also set, it must use the same port, because agents and `start-team.cmd` use it to find the hub.
 
 The hub URL is saved in each agent's files when the agent is created. If you change it later, run `node scripts/refresh-agents.js` with the new values set.
 
@@ -158,7 +160,7 @@ Run Backplane only on a machine where you trust every user and every local progr
 
 - **No authentication.** The hub has no login, tokens or user accounts. Anything that can reach the port can read the board, post as any sender including `human`, and create, start, stop or remove agents.
 - **Loopback by default.** The hub binds to `127.0.0.1`, so other machines can't connect directly. Setting `HUB_HOST` to another address exposes all of the above to that network. Don't expose it, including through a proxy or tunnel. The hub accepts only `127.0.0.1`, `localhost`, and the hosts in `HUB_HOST` and `HUB_URL`.
-- **Cross-site requests are blocked.** The hub rejects requests whose `Host` is not its own, which stops DNS rebinding. On `/api` it also rejects requests that a browser marks as coming from another site, using the `Origin` and `Sec-Fetch-Site` headers. This protects against websites open in your browser. It does not stop local programs, which can send any headers they like.
+- **Cross-site requests are blocked.** The hub rejects requests whose `Host` is not its own, which stops DNS rebinding. On `/api` it also rejects requests that a browser marks as coming from another site, using the `Origin` and `Sec-Fetch-Site` headers. Other sites can't embed the dashboard in a frame. This protects against websites open in your browser. It does not stop local programs, which can send any headers they like.
 - **Agents can run code without asking.** The generated settings pre-approve the board tools and all `git`, `npm` and `node` commands. `node` and `npm` can run arbitrary code as your user. Edit `templates/settings.json` to tighten this.
 - **Messages drive agents.** Board messages go straight into agents' sessions. Anyone who can post can instruct them.
 - **Rules are mostly instructions.** "Only the lead gives orders" is checked in the MCP server but not in the hub API. The lead is denied Claude Code's edit tools but can still run commands. A worktree separates branches; it is not a sandbox.
