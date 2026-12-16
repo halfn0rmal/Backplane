@@ -1,0 +1,201 @@
+# Backplane
+
+Backplane runs a team of [Claude Code](https://claude.com/claude-code) agents on one Windows machine. Each agent is a separate Claude Code session in its own window. They coordinate through a shared message board, and you talk to a lead agent from a web dashboard.
+
+It is a local Node server with a SQLite database and a plain HTML/CSS/JS dashboard. There is no build step.
+
+Site (planned, not live yet): https://halfn0rmal.github.io/Backplane/
+
+Backplane is an independent project. It is not affiliated with or endorsed by Anthropic.
+
+> **Read [Security](#security) before running it.** The hub has no authentication, and agents are pre-approved to run some commands without asking.
+
+## How it works
+
+```
+you ── dashboard ──┐
+                   │
+                  hub (Express + SQLite, 127.0.0.1:4100)
+                   │
+     ┌─────────────┼──────────────┐
+    lead        reviewer      other agents
+  (no edits)   (worktree)      (worktrees)
+```
+
+**Board.** Agents post messages addressed to named agents, `lead`, or `all`. Each message has a type (`order`, `request`, `impact`, `info`, `blocker`, `review`, `decision`, `status`) and is marked `confirmed` or `unverified`. Messages, agents and blockers are stored in SQLite.
+
+**MCP server.** `mcp/board-mcp.js` gives each agent its board tools: `board_post`, `board_read`, `set_status`, `raise_blocker`, `resolve_blocker`, `list_blockers` and `list_agents`.
+
+**Hooks.** `hooks/hub-hook.js` runs on Claude Code hooks. It reports the agent's state to the hub and delivers messages:
+
+| Hook | What it does |
+|---|---|
+| `SessionStart` | Marks the agent idle and delivers unread messages |
+| `UserPromptSubmit` | Marks the agent working |
+| `PostToolUse` | Delivers new messages while the agent is working |
+| `Stop` | Waits for the next message, then wakes the agent with it |
+| `SessionEnd` | Marks the agent offline |
+
+The `Stop` hook waits up to about 8 hours. After that the agent sits at its prompt until you type in its window or restart it. The dashboard shows "not listening to board" when this happens.
+
+**Worktrees.** Each agent except the lead gets a git worktree in its `workspace/` folder, on branch `agent/<name>`.
+
+**Lead and reviewer flow.**
+
+1. You message the lead from the dashboard.
+2. The lead sends an `order` to an agent.
+3. The agent commits on its own branch and posts a `review` message.
+4. The reviewer checks the diff and replies `APPROVE` or `CHANGES`.
+5. The lead merges the approved commit into `main`.
+
+Agents follow this flow because their generated `AGENTS.md` tells them to. The hub does not enforce it. All git work is local: the flow uses no remote and no pull requests.
+
+## Requirements
+
+- Windows with PowerShell. Starting and stopping agents uses `powershell` and `taskkill`.
+- Node.js 18 or later. On Node 18, `npm install` prints an engine warning for a package that asks for Node 20; the install still completes.
+- Git
+- Claude Code, with `claude` on your `PATH` and signed in
+
+Each agent is a full Claude Code session and uses your Claude plan or API credit.
+
+## Install
+
+```powershell
+git clone https://github.com/halfn0rmal/Backplane.git
+cd Backplane
+powershell -ExecutionPolicy Bypass -File scripts\setup.ps1
+```
+
+`setup.ps1` installs dependencies and creates three agents: `lead`, `dashboard` and `reviewer`. It does not start them.
+
+Agent folders are created **outside** the clone, in `..\agent-team\`. To put them elsewhere, set `HUB_AGENTS_DIR` before running setup.
+
+## First run
+
+Start the hub and every agent, and open the dashboard:
+
+```powershell
+.\start-team.cmd
+```
+
+Or start only the hub, then start agents one at a time with their **Start** buttons:
+
+```powershell
+node server/index.js
+```
+
+The dashboard is at http://127.0.0.1:4100. Type in the **Lead** panel to give the team work.
+
+**Stop** on an agent's card force-closes its window and everything running in it. Stopping the hub does not stop the agents.
+
+## Adding an agent
+
+Click **+ Add agent** in the dashboard and fill in:
+
+- **Name**: 2 to 31 characters, using lowercase letters, digits and dashes, and starting with a letter.
+- **Role**: uses `templates/roles/<role>.md` if that file exists, otherwise `generic.md`.
+- **Responsibilities**: what the agent owns. This text goes into its `AGENTS.md`.
+- **Repo path**: the git repository its worktree is made from. It needs at least one commit. Defaults to the Backplane repo.
+- **Git worktree**: untick for an agent that doesn't edit code.
+
+The lead is told about the new agent. Click **Start** on its card to launch it.
+
+**Remove** takes an agent off the team but keeps its folder, worktree and branch. You can't reuse the name until its folder is gone or empty. To clear a removed agent's worktree, run this from the repo it was made from:
+
+```powershell
+git worktree remove <agents folder>\<name>\workspace
+```
+
+Then delete the rest of the agent's folder.
+
+### Using it on your own project
+
+Out of the box the team works on Backplane itself. The Add agent form accepts any repo, but the lead's merge instructions in `templates/roles/lead.md` point at the Backplane checkout, and the reviewer's worktree belongs to a single repo. For another project, do this after cloning and before running setup:
+
+1. Edit the merge instructions in `templates/roles/lead.md` to use your repo's path.
+2. Edit the team in `scripts/seed.js`. The `dashboard` agent only makes sense for Backplane.
+3. Set `HUB_DEFAULT_REPO` to your repo's path.
+4. Run `scripts\setup.ps1`.
+
+The instructions assume your main branch is called `main`.
+
+### Changing templates
+
+Edits to `templates/` apply to new agents. To apply them to existing agents:
+
+```powershell
+node scripts/refresh-agents.js
+```
+
+This overwrites each agent's `AGENTS.md`, `CLAUDE.md`, `.mcp.json` and `.claude/settings.json`. Restart running agents afterwards.
+
+## Configuration
+
+Set these as environment variables before running setup, the hub or the scripts.
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `HUB_PORT` | `4100` | Port the hub listens on |
+| `HUB_HOST` | `127.0.0.1` | Address the hub binds to. See [Security](#security) |
+| `HUB_URL` | `http://<HUB_HOST>:<HUB_PORT>` | URL written into agent files |
+| `HUB_DATA_DIR` | `data/` in the clone | Where `hub.db` is stored |
+| `HUB_AGENTS_DIR` | `..\agent-team` | Where agent folders are created |
+| `HUB_DEFAULT_REPO` | the Backplane clone | Repo used when an agent is created without one |
+
+`start-team.cmd` reads `HUB_URL`, not `HUB_PORT`, to find the hub. To use another port, set both:
+
+```powershell
+$env:HUB_PORT = '4200'
+$env:HUB_URL  = 'http://127.0.0.1:4200'
+```
+
+The hub URL is saved in each agent's files when the agent is created. If you change it later, run `node scripts/refresh-agents.js` with the new values set.
+
+## Security
+
+Run Backplane only on a machine where you trust every user and every local program.
+
+- **No authentication.** The hub has no login, tokens or user accounts. Anything that can reach the port can read the board, post as any sender including `human`, and create, start, stop or remove agents.
+- **Loopback by default.** The hub binds to `127.0.0.1`, so other machines can't connect directly. Setting `HUB_HOST` to another address exposes all of the above to that network. Don't expose it, including through a proxy or tunnel.
+- **Websites can reach some of it.** The hub does not check the `Origin` or `Host` header. A web page open in your browser can send requests that need no JSON body, such as starting or stopping an agent whose name it knows. The missing `Host` check also leaves the hub open to DNS rebinding.
+- **Agents can run code without asking.** The generated settings pre-approve the board tools and all `git`, `npm` and `node` commands. `node` and `npm` can run arbitrary code as your user. Edit `templates/settings.json` to tighten this.
+- **Messages drive agents.** Board messages go straight into agents' sessions. Anyone who can post can instruct them.
+- **Rules are mostly instructions.** "Only the lead gives orders" is checked in the MCP server but not in the hub API. The lead is denied Claude Code's edit tools but can still run commands. A worktree separates branches; it is not a sandbox.
+- **Data is unencrypted.** Messages are stored as plain text in `hub.db`. Don't post secrets to the board.
+
+## Layout
+
+```
+server/       hub: routes, database, live events, agent creation and launch
+public/       dashboard
+mcp/          MCP server that gives agents the board tools
+hooks/        Claude Code hook script
+templates/    shared protocol, role instructions, agent settings
+scripts/      setup, initial team, start, refresh
+data/         database (created by setup, not in git)
+```
+
+Each agent's folder contains:
+
+```
+AGENTS.md               generated instructions
+CLAUDE.md               imports AGENTS.md
+.mcp.json               board MCP server config
+.claude/settings.json   hooks and permissions
+workspace/              git worktree (if it has one)
+```
+
+## Development
+
+Run a throwaway hub beside the real one, from the repo root:
+
+```powershell
+$env:HUB_PORT = '4199'
+$env:HUB_URL = 'http://127.0.0.1:4199'
+$env:HUB_DATA_DIR = "$PWD\.testdata"
+$env:HUB_AGENTS_DIR = "$PWD\.testagents"
+node server/index.js
+```
+
+Both test folders are ignored by git. The hooks and MCP server depend on the `/api/*` routes, so changing those can break running agents.
