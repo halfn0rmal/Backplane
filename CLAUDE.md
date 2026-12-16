@@ -1,4 +1,4 @@
-# Agent-Hub
+# Backplane
 
 Blackboard-based manager for a team of Claude Code CLI agents. Node 18, Express, better-sqlite3, plain HTML/JS dashboard (no build).
 
