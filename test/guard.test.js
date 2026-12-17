@@ -58,7 +58,7 @@ const post = subject => request('POST', '/api/messages', { body: order(subject) 
 const inbox = (headers, q = '') => request('GET', `/api/agents/lead/inbox${q}`, { headers });
 const unread = async () => (await inbox({}, '?peek=1')).json.map(m => m.subject);
 
-function runHook(mode) {
+function runHook(mode, input = {}) {
   return new Promise((resolve, reject) => {
     const p = spawn(process.execPath, [path.join(ROOT, 'hooks', 'hub-hook.js'), 'lead', mode], { env: childEnv() });
     let out = '', err = '';
@@ -66,7 +66,7 @@ function runHook(mode) {
     p.stderr.on('data', c => { err += c; });
     p.on('error', reject);
     p.on('close', () => resolve({ out, err }));
-    p.stdin.end('{}');
+    p.stdin.end(JSON.stringify(input));
   });
 }
 
@@ -190,6 +190,16 @@ test('hub-hook.js still delivers messages', async () => {
   await post('for stop');
   r = await runHook('stop');
   assert.strictEqual(JSON.parse(r.out).decision, 'block');
+});
+
+test('a subagent tool call leaves messages for the main session', async () => {
+  await inbox({});
+  await post('for main');
+  const r = await runHook('post-tool', { hook_event_name: 'PostToolUse', agent_id: 'a1', agent_type: 'Explore' });
+  assert.deepStrictEqual(r, { out: '', err: '' });
+  assert.deepStrictEqual(await unread(), ['for main']);
+  assert.match((await runHook('post-tool', { hook_event_name: 'PostToolUse' })).out, /for main/);
+  assert.deepStrictEqual(await unread(), []);
 });
 
 test('board-mcp tools still work', async () => {
