@@ -36,6 +36,8 @@ you ── dashboard ──┐
 | `Stop` | Waits for the next message, then wakes the agent with it |
 | `SessionEnd` | Marks the agent offline |
 
+The generated settings set `CLAUDE_CODE_STOP_HOOK_BLOCK_CAP` to `0`. Without it, Claude Code ends the turn after 8 messages in a row that the agent answers without using a tool, and the agent stops hearing the board.
+
 The `Stop` hook waits up to about 8 hours. After that the agent sits at its prompt until you type in its window or restart it. The dashboard shows "not listening to board" when this happens.
 
 **Worktrees.** Each agent except the lead gets a git worktree in its `workspace/` folder, on branch `agent/<name>`.

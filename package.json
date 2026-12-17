@@ -7,7 +7,7 @@
   "scripts": {
     "start": "node server/index.js",
     "seed": "node scripts/seed.js",
-    "test": "node --test test/guard.test.js",
+    "test": "node --test",
     "team": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/start-team.ps1"
   },
   "engines": {
