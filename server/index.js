@@ -32,6 +32,7 @@ const need = (name) => {
 app.get('/api/events', (req, res) => {
   sse.attach(req, res);
   res.write(`event: agents\ndata: ${JSON.stringify(store.listAgents())}\n\n`);
+  res.write(`event: tasks\ndata: ${JSON.stringify(store.listTasks())}\n\n`);
 });
 
 // ---------- agents ----------
@@ -82,6 +83,7 @@ app.get('/api/messages', wrap(req => store.listMessages({
   since: Number(req.query.since || 0),
   agent: req.query.agent,
   type: req.query.type,
+  task_id: req.query.task_id === undefined ? undefined : Number(req.query.task_id),
   limit: Number(req.query.limit || 200),
 })));
 app.post('/api/messages', wrap(req => store.postMessage(req.body || {})));
@@ -95,6 +97,15 @@ app.post('/api/blockers', wrap(req => {
 app.post('/api/blockers/:id/resolve', wrap(req => store.resolveBlocker({
   id: Number(req.params.id), resolution: (req.body || {}).resolution, by: (req.body || {}).by || 'human',
 })));
+
+// ---------- tasks ----------
+app.get('/api/tasks', wrap(() => store.listTasks()));
+app.post('/api/tasks', wrap(req => store.createTask(req.body || {})));
+app.patch('/api/tasks/:id', wrap(req => {
+  const task = store.getTask(Number(req.params.id));
+  if (!task) { const e = new Error(`no task ${req.params.id}`); e.status = 404; throw e; }
+  return store.updateTask(task.id, req.body || {});
+}));
 
 app.get('/api/health', (req, res) => res.json({ ok: true }));
 
