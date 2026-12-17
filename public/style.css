@@ -26,7 +26,7 @@ nav { display: flex; gap: 4px; }
 .conn.on::before { content: "● "; color: var(--idle); }
 .conn.off::before { content: "● "; color: var(--blocked); }
 
-main { flex: 1; display: grid; grid-template-columns: 1fr 380px; min-height: 0; }
+main { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) 380px; min-height: 0; }
 .view { display: none; overflow: auto; padding: 16px; }
 .view.active { display: block; }
 
@@ -37,6 +37,8 @@ main { flex: 1; display: grid; grid-template-columns: 1fr 380px; min-height: 0; 
 .card.idle { border-left-color: var(--idle); }
 .card.working { border-left-color: var(--working); }
 .card.blocked { border-left-color: var(--blocked); }
+.card { min-width: 0; overflow-wrap: anywhere; }
+.card button { overflow-wrap: normal; flex-shrink: 0; }
 .card-head { display: flex; align-items: baseline; gap: 8px; }
 .card-head .name { font-weight: 600; font-size: 15px; }
 .card-head .role { color: var(--muted); }
@@ -66,6 +68,7 @@ main { flex: 1; display: grid; grid-template-columns: 1fr 380px; min-height: 0; 
 .msg .mt.blocker { background: var(--blocked); color: #fff; }
 .msg .mt.impact { background: #b7791f; color: #fff; }
 .msg .unv { color: #b7791f; }
+.msg .ms, .msg .mb { overflow-wrap: anywhere; }
 .msg .ms { font-weight: 600; margin-top: 2px; }
 .msg .mb { white-space: pre-wrap; margin-top: 2px; }
 .msg .mr { font-size: 12px; color: var(--muted); margin-top: 2px; word-break: break-all; }
@@ -80,6 +83,44 @@ main { flex: 1; display: grid; grid-template-columns: 1fr 380px; min-height: 0; 
 #chat-form { display: flex; gap: 6px; padding: 10px 12px; border-top: 1px solid var(--line); align-items: flex-end; }
 #chat-form textarea { resize: vertical; }
 
+.hint { font-size: 12px; color: var(--muted); margin: 0 0 8px; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); margin: 0; }
+.narrow-only { display: none; }
+#board-error:empty, #task-error:empty { display: none; }
+#kanban { display: grid; grid-template-columns: repeat(var(--cols, 4), minmax(180px, 1fr)); gap: 12px; align-items: start; }
+#kanban > .empty-note { grid-column: 1 / -1; margin: 0; }
+.col { background: color-mix(in srgb, var(--line) 45%, transparent); border: 1px solid transparent; border-radius: var(--radius); padding: 8px; min-width: 0; min-height: 120px; }
+.col.drop { border-color: var(--accent); }
+.col h2 { font-size: 13px; margin: 0 0 8px; }
+.col .count { color: var(--muted); font-weight: 400; margin-left: 4px; }
+.col ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.col > button { width: 100%; margin-top: 8px; }
+.tcard { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; cursor: pointer; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.tcard:hover { border-color: var(--accent); }
+.tcard.is-blocked { border-color: var(--blocked); }
+.tcard.dragging { opacity: .5; }
+.ttitle { border: none; background: none; padding: 0; text-align: left; font-weight: 600; overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
+.tmeta { display: flex; flex-wrap: wrap; gap: 2px 8px; font-size: 12px; color: var(--muted); }
+.tmeta span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tfoot { display: flex; align-items: center; gap: 8px; }
+.tfoot .badge { margin-left: 0; }
+.tarrows { margin-left: auto; display: flex; gap: 4px; }
+.tarrows button { padding: 2px 8px; }
+button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+#task-dialog { width: 720px; max-width: calc(100vw - 24px); max-height: calc(100vh - 48px); overflow: auto; }
+.task-head { display: flex; gap: 12px; align-items: flex-start; }
+.task-head h2 { margin: 0; font-size: 16px; flex: 1; min-width: 0; overflow-wrap: anywhere; }
+#task-meta dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 12px; margin: 10px 0; font-size: 13px; }
+#task-meta dt { color: var(--muted); }
+#task-meta dd { margin: 0; overflow-wrap: anywhere; }
+#task-move { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
+#task-move select { width: auto; }
+#task-move .hint { margin: 0; }
+#task-desc { white-space: pre-wrap; overflow-wrap: anywhere; }
+#task-dialog h3 { font-size: 14px; margin: 16px 0 8px; }
+#task-messages { list-style: none; margin: 0; padding: 0; }
+
 dialog { border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); color: var(--ink); width: 440px; }
 dialog::backdrop { background: rgba(0,0,0,.35); }
 #add-form { display: flex; flex-direction: column; gap: 10px; }
@@ -92,3 +133,22 @@ dialog::backdrop { background: rgba(0,0,0,.35); }
 .empty-note { color: var(--muted); }
 .warn { font-size: 12px; color: #b7791f; }
 .ok { color: var(--idle); }
+
+/* Narrow: one column, with the Lead panel behind its own tab. Matches app.js. */
+@media (max-width: 900px) {
+  header { flex-wrap: wrap; gap: 8px 12px; padding: 8px 12px; }
+  nav { order: 1; width: 100%; }
+  .tab { padding: 4px 8px; }
+  .narrow-only { display: inline-block; }
+  main { grid-template-columns: minmax(0, 1fr); }
+  .view { padding: 12px; }
+  #chat { display: none; border-left: none; }
+  #chat.active { display: flex; }
+  #summary, .filters { flex-wrap: wrap; gap: 8px 12px; }
+  dialog { max-width: calc(100vw - 24px); }
+}
+@media (max-width: 700px) {
+  #kanban { grid-template-columns: minmax(0, 1fr); }
+  .col { min-height: 0; }
+  .tarrows button { padding: 6px 14px; }
+}

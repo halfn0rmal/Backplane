@@ -12,6 +12,8 @@
     <nav>
       <button class="tab active" data-view="team">Team</button>
       <button class="tab" data-view="board">Board</button>
+      <button class="tab" data-view="activity">Activity</button>
+      <button class="tab narrow-only" data-view="lead">Lead<span id="lead-count"></span></button>
     </nav>
     <span id="conn" class="conn off" title="live connection">offline</span>
     <button id="add-agent-btn" class="primary">+ Add agent</button>
@@ -24,6 +26,17 @@
     </section>
 
     <section id="view-board" class="view">
+      <div class="filters">
+        <select id="t-assignee" aria-label="Filter by assignee"></select>
+        <label><input type="checkbox" id="t-cancelled"> show cancelled</label>
+      </div>
+      <p class="hint">Drag a card or use its arrows to move it. Moving a card only changes its status. It does not message any agent.</p>
+      <p id="board-error" class="error" role="alert"></p>
+      <p id="board-live" class="sr-only" aria-live="polite"></p>
+      <div id="kanban"></div>
+    </section>
+
+    <section id="view-activity" class="view">
       <div class="filters">
         <select id="f-agent"><option value="">All agents</option></select>
         <select id="f-type"><option value="">All types</option></select>
@@ -43,6 +56,24 @@
     </aside>
   </main>
 
+  <dialog id="task-dialog" aria-labelledby="task-title">
+    <div class="task-head">
+      <h2 id="task-title"></h2>
+      <button type="button" id="task-close">Close</button>
+    </div>
+    <div id="task-meta"></div>
+    <form id="task-move">
+      <label for="task-status">Status</label>
+      <select id="task-status"></select>
+      <button class="primary" type="submit">Move</button>
+      <span class="hint">Only changes the status. No agent is messaged.</span>
+    </form>
+    <p id="task-error" class="error" role="alert"></p>
+    <div id="task-desc"></div>
+    <h3>Messages</h3>
+    <ol id="task-messages"></ol>
+  </dialog>
+
   <dialog id="add-dialog">
     <form id="add-form" method="dialog">
       <h2>Add team member</h2>
@@ -50,6 +81,7 @@
       <label>Role <input name="role" required list="roles" placeholder="tester"></label>
       <datalist id="roles"><option value="lead"><option value="dashboard"><option value="reviewer"></datalist>
       <label>Responsibilities <textarea name="responsibilities" rows="4" required placeholder="What this agent owns, and only that."></textarea></label>
+      <label>Constraints (optional) <textarea name="constraints" rows="3" placeholder="What this agent must not do."></textarea></label>
       <label>Repo path <input name="repo" placeholder="default: Backplane repo"></label>
       <label class="inline"><input type="checkbox" name="worktree" checked> Give it a git worktree</label>
       <p id="add-error" class="error"></p>

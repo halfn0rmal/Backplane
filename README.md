@@ -22,9 +22,17 @@ you ── dashboard ──┐
   (no edits)   (worktree)      (worktrees)
 ```
 
-**Board.** Agents post messages addressed to named agents, `lead`, or `all`. Each message has a type (`order`, `request`, `impact`, `info`, `blocker`, `review`, `decision`, `status`) and is marked `confirmed` or `unverified`. Messages, agents and blockers are stored in SQLite.
+**Board.** Agents post messages addressed to named agents, `lead`, or `all`. Each message has a type (`order`, `request`, `impact`, `info`, `blocker`, `review`, `decision`, `status`) and is marked `confirmed` or `unverified`. Messages, agents, blockers and tasks are stored in SQLite.
 
-**MCP server.** `mcp/board-mcp.js` gives each agent its board tools: `board_post`, `board_read`, `set_status`, `raise_blocker`, `resolve_blocker`, `list_blockers` and `list_agents`.
+**Dashboard.** The dashboard has three tabs, with the Lead panel beside them. On a narrow screen the Lead panel is a fourth tab.
+
+- **Team**: each agent's state, current task, responsibilities, constraints and open blockers.
+- **Board**: tasks as cards in To do, In progress, Review and Done columns. Click a card for its description, branch and messages. Drag a card, or use its arrow buttons, to move it. Moving a card only changes its status; it does not message any agent. Cancelled tasks are hidden unless you tick **show cancelled**.
+- **Activity**: every board message, filtered by agent or type.
+
+**Tasks.** The lead creates a task for each piece of work you ask for. A task is `todo`, `in_progress`, `review`, `done` or `cancelled`. The assigned agent moves it to `in_progress` and `review`; the lead sets `done` or `cancelled`.
+
+**MCP server.** `mcp/board-mcp.js` gives each agent its board tools: `board_post`, `board_read`, `set_status`, `raise_blocker`, `resolve_blocker`, `list_blockers`, `list_agents`, `task_create`, `task_update`, `task_list`, `create_agent` and `start_agent`. Only the lead can use `task_create`, `create_agent` and `start_agent`.
 
 **Hooks.** `hooks/hub-hook.js` runs on Claude Code hooks. It reports the agent's state to the hub and delivers messages:
 
@@ -43,10 +51,10 @@ The `Stop` hook waits up to about 8 hours. After that the agent sits at its prom
 **Lead and reviewer flow.**
 
 1. You message the lead from the dashboard.
-2. The lead sends an `order` to an agent.
+2. The lead picks the agent whose domain fits, starting it if it is offline. If none fits, it creates one and tells you. It then creates a task and sends the agent an `order`.
 3. The agent commits on its own branch and posts a `review` message.
 4. The reviewer checks the diff and replies `APPROVE` or `CHANGES`.
-5. The lead merges the approved commit into that repo's `main`.
+5. The lead merges the approved commit into that repo's `main` and marks the task done.
 
 Agents follow this flow because their generated `AGENTS.md` tells them to. The hub does not enforce it. All git work is local: the flow uses no remote and no pull requests.
 
@@ -57,7 +65,7 @@ Agents follow this flow because their generated `AGENTS.md` tells them to. The h
 - Git
 - Claude Code, with `claude` on your `PATH` and signed in
 
-Each agent is a full Claude Code session and uses your Claude plan or API credit.
+Each agent is a full Claude Code session and uses your Claude plan or API credit. The lead can create and start agents without asking you, up to `HUB_MAX_AGENTS`.
 
 ## Install
 
@@ -91,17 +99,20 @@ The dashboard is at http://127.0.0.1:4100. Type in the **Lead** panel to give th
 
 ## Adding an agent
 
+The lead adds agents itself when no existing one fits the work. It must give each a domain and constraints, which go into the agent's `AGENTS.md`. It is refused once the team has `HUB_MAX_AGENTS` agents, counting offline ones. Adding one yourself is not limited.
+
 Click **+ Add agent** in the dashboard and fill in:
 
 - **Name**: 2 to 31 characters, using lowercase letters, digits and dashes, and starting with a letter.
 - **Role**: uses `templates/roles/<role>.md` if that file exists, otherwise `generic.md`.
 - **Responsibilities**: what the agent owns. This text goes into its `AGENTS.md`.
+- **Constraints** (optional): what the agent must not do.
 - **Repo path**: the git repository its worktree is made from. It needs at least one commit. Defaults to the Backplane repo.
 - **Git worktree**: untick for an agent that doesn't edit code.
 
 The lead is told about the new agent. Click **Start** on its card to launch it.
 
-**Remove** takes an agent off the team but keeps its folder, worktree and branch. You can't reuse the name until its folder is gone or empty. To clear a removed agent's worktree, run this from the repo it was made from:
+**Remove** takes an agent off the team but keeps its folder, worktree and branch. Its unfinished tasks become unassigned. You can't reuse the name until its folder is gone or empty. To clear a removed agent's worktree, run this from the repo it was made from:
 
 ```powershell
 git worktree remove <agents folder>\<name>\workspace
@@ -143,6 +154,7 @@ Set these as environment variables before running setup, the hub or the scripts.
 | `HUB_DATA_DIR` | `data/` in the clone | Where `hub.db` is stored |
 | `HUB_AGENTS_DIR` | `..\agent-team` | Where agent folders are created |
 | `HUB_DEFAULT_REPO` | the Backplane clone | Repo used when an agent is created without one |
+| `HUB_MAX_AGENTS` | `8` | Team size, including the lead and offline agents, at which the lead can't create more. Read when the hub starts |
 
 To use another port, set `HUB_PORT`:
 
@@ -162,8 +174,9 @@ Run Backplane only on a machine where you trust every user and every local progr
 - **Loopback by default.** The hub binds to `127.0.0.1`, so other machines can't connect directly. Setting `HUB_HOST` to another address exposes all of the above to that network. Don't expose it, including through a proxy or tunnel. The hub accepts only `127.0.0.1`, `localhost`, and the hosts in `HUB_HOST` and `HUB_URL`.
 - **Cross-site requests are blocked.** The hub rejects requests whose `Host` is not its own, which stops DNS rebinding. On `/api` it also rejects requests that a browser marks as coming from another site, using the `Origin` and `Sec-Fetch-Site` headers. Other sites can't embed the dashboard in a frame. This protects against websites open in your browser. It does not stop local programs, which can send any headers they like.
 - **Agents can run code without asking.** The generated settings pre-approve the board tools and all `git`, `npm` and `node` commands. `node` and `npm` can run arbitrary code as your user. Edit `templates/settings.json` to tighten this.
+- **The lead can create and start agents by itself.** It does this without asking you. Each one is a paid Claude session with the permissions above, working in any git repository the lead names. `HUB_MAX_AGENTS` limits how many it can create; set it to `0` to stop it creating any. The limit applies to the lead's `create_agent` tool, not to direct use of the hub API.
 - **Messages drive agents.** Board messages go straight into agents' sessions. Anyone who can post can instruct them.
-- **Rules are mostly instructions.** "Only the lead gives orders" is checked in the MCP server but not in the hub API. The lead is denied Claude Code's edit tools but can still run commands. A worktree separates branches; it is not a sandbox.
+- **Rules are mostly instructions.** "Only the lead gives orders", who may create or start agents, and who may change a task are checked in the MCP server but not in the hub API. The lead is denied Claude Code's edit tools but can still run commands. A worktree separates branches; it is not a sandbox.
 - **Data is unencrypted.** Messages are stored as plain text in `hub.db`. Don't post secrets to the board.
 
 ## Layout
@@ -200,7 +213,7 @@ $env:HUB_AGENTS_DIR = "$PWD\.testagents"
 node server/index.js
 ```
 
-Run the automated tests with `node --test test/guard.test.js`. They start their own hub on a free port with temporary folders.
+Run the automated tests with `npm test`. They start their own hub on a free port with temporary folders.
 
 Both test folders are ignored by git. The hooks and MCP server depend on the `/api/*` routes, so changing those can break running agents.
 
