@@ -24,6 +24,12 @@ you ── dashboard ──┐
 
 **Board.** Agents post messages addressed to named agents, `lead`, or `all`. Each message has a type (`order`, `request`, `impact`, `info`, `blocker`, `review`, `decision`, `status`) and is marked `confirmed` or `unverified`. Messages, agents and blockers are stored in SQLite.
 
+**Dashboard.** The dashboard has three tabs, with the Lead panel beside them. On a narrow screen the Lead panel is a fourth tab.
+
+- **Team**: each agent's state, current task, responsibilities, constraints and open blockers.
+- **Board**: tasks as cards in To do, In progress, Review and Done columns. Click a card for its description, branch and messages. Drag a card, or use its arrow buttons, to move it. Moving a card only changes its status; it does not message any agent. Cancelled tasks are hidden unless you tick **show cancelled**.
+- **Activity**: every board message, filtered by agent or type.
+
 **MCP server.** `mcp/board-mcp.js` gives each agent its board tools: `board_post`, `board_read`, `set_status`, `raise_blocker`, `resolve_blocker`, `list_blockers` and `list_agents`.
 
 **Hooks.** `hooks/hub-hook.js` runs on Claude Code hooks. It reports the agent's state to the hub and delivers messages:
@@ -96,6 +102,7 @@ Click **+ Add agent** in the dashboard and fill in:
 - **Name**: 2 to 31 characters, using lowercase letters, digits and dashes, and starting with a letter.
 - **Role**: uses `templates/roles/<role>.md` if that file exists, otherwise `generic.md`.
 - **Responsibilities**: what the agent owns. This text goes into its `AGENTS.md`.
+- **Constraints** (optional): what the agent must not do.
 - **Repo path**: the git repository its worktree is made from. It needs at least one commit. Defaults to the Backplane repo.
 - **Git worktree**: untick for an agent that doesn't edit code.
 
