@@ -281,12 +281,16 @@ function createTask(f) {
   return getTask(info.lastInsertRowid);
 }
 function updateTask(id, f) {
-  checkTaskFields(f, getTask(id));
+  const current = getTask(id);
+  checkTaskFields(f, current);
   const allowed = ['title', 'description', 'status', 'assignee', 'source_message_id', 'repo', 'branch'];
   const keys = allowed.filter(k => f[k] !== undefined);
   if (!keys.length) throw new Error(`nothing to update; fields: ${allowed.join(', ')}`);
-  db.prepare(`UPDATE tasks SET ${keys.map(k => `${k} = @${k}`).join(', ')}, updated_at = @now WHERE id = @id`)
-    .run({ ...Object.fromEntries(keys.map(k => [k, f[k]])), now: Date.now(), id });
+  const next = { ...current, ...Object.fromEntries(keys.map(k => [k, f[k]])) };
+  // Reopening a finished task whose assignee was removed leaves it unassigned.
+  if (!['done', 'cancelled'].includes(next.status) && next.assignee && !getAgent(next.assignee)) next.assignee = null;
+  db.prepare(`UPDATE tasks SET ${allowed.map(k => `${k} = @${k}`).join(', ')}, updated_at = @now WHERE id = @id`)
+    .run({ ...next, now: Date.now() });
   emit('tasks', listTasks());
   return getTask(id);
 }

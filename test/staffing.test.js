@@ -21,7 +21,8 @@ function withStub(env, fn) {
   }, hub => fn(hub, launches));
 }
 
-const agentsMd = a => fs.readFileSync(path.join(a.folder, 'AGENTS.md'), 'utf8');
+// Templates have CRLF line endings when git checks them out with core.autocrlf=true.
+const agentsMd = a => fs.readFileSync(path.join(a.folder, 'AGENTS.md'), 'utf8').replace(/\r\n/g, '\n');
 const names = async hub => (await hub.api('GET', '/api/agents')).map(a => a.name);
 const spec = { role: 'docs', domain: 'Own the docs', constraints: 'Do not touch server/', worktree: false };
 
@@ -62,10 +63,18 @@ test('start_agent starts an offline agent once', () => withStub({}, async (hub, 
   assert.strictEqual(launches().length, 1);
   assert.match((await lead('start_agent', { name: 'nobody' })).text, /no agent nobody/);
 
+  // claude exited but its window is still open.
+  await hub.api('POST', '/api/agents/docs/status', { state: 'offline', auto: true });
+  const ended = await lead('start_agent', { name: 'docs' });
+  assert.ok(ended.error);
+  assert.match(ended.text, /session ended but its window is still open.*press Stop/);
+  await hub.api('POST', '/api/agents/docs/stop');
+  assert.match((await lead('start_agent', { name: 'docs' })).text, /docs started/);
+
   await addAgent(hub, 'byhand');
   await hub.api('POST', '/api/agents/byhand/status', { state: 'idle' });
   assert.match((await lead('start_agent', { name: 'byhand' })).text, /not started/);
-  assert.strictEqual(launches().length, 1);
+  assert.strictEqual(launches().filter(l => l.file === 'powershell').length, 2);
 }));
 
 test('a failed start says the agent was still created', () => withStub({ STUB_LAUNCH_FAIL: 'docs' }, async hub => {

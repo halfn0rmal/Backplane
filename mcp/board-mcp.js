@@ -155,7 +155,7 @@ tool('task_update', {
   return api('PATCH', `/api/tasks/${id}`, fields);
 });
 
-// Starts an agent unless it is already running, and returns a line saying which.
+// Starts an agent unless it is already running, and returns a line saying which. Throws if it stays offline.
 async function startAgent(name) {
   const a = await api('GET', `/api/agents/${encodeURIComponent(name)}`);
   // An agent started by hand has no pid, so the hub would open a second window for it.
@@ -163,6 +163,10 @@ async function startAgent(name) {
     return `${a.name} not started: it is already ${a.state}, in a window the hub did not open. If that window is gone, ask the human to press Stop on its card, then retry`;
   }
   const r = await api('POST', `/api/agents/${encodeURIComponent(name)}/start`);
+  // Windows stay open after claude exits, and the hub only checks the window.
+  if (a.state === 'offline' && r.note) {
+    throw new Error(`${a.name} not started: its session ended but its window is still open (pid ${r.pid}). Ask the human to press Stop on its card, then retry`);
+  }
   return `${a.name} ${r.note || 'started'} (pid ${r.pid})`;
 }
 
