@@ -48,6 +48,9 @@ test('tasks survive removal of their assignee', () => withHub({}, async hub => {
     [['open', 'in_progress', null], ['done', 'done', 'worker']]);
   assert.strictEqual((await hub.request('PATCH', `/api/tasks/${open.id}`, { assignee: 'worker' })).status, 400);
   await hub.api('PATCH', `/api/tasks/${done.id}`, { title: 'renamed', assignee: 'worker' });
+  // Reopening it must not leave it with, or pass it on to, an agent of that name.
+  assert.strictEqual((await hub.api('PATCH', `/api/tasks/${done.id}`, { status: 'cancelled' })).assignee, 'worker');
+  assert.strictEqual((await hub.api('PATCH', `/api/tasks/${done.id}`, { status: 'todo' })).assignee, null);
 }));
 
 test('tasks event carries the full list on connect and on every change', () => withHub({}, async hub => {

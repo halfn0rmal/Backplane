@@ -102,10 +102,10 @@ tool('list_blockers', {
 }, () => api('GET', '/api/blockers'));
 
 tool('list_agents', {
-  description: 'Team roster: name, role, responsibilities, state, current task, open blockers.',
+  description: 'Team roster: name, role, domain, constraints, repo, state, current task, open blockers.',
   inputSchema: {},
 }, async () => (await api('GET', '/api/agents')).map(a => ({
-  name: a.name, role: a.role, responsibilities: a.responsibilities, state: a.state,
+  name: a.name, role: a.role, domain: a.responsibilities, constraints: a.constraints, repo: a.repo, state: a.state,
   task: a.current_task, branch: a.worktree_branch, blockers: a.blockers.map(b => ({ id: b.id, needs: b.needs, description: b.description })),
 })));
 
@@ -153,6 +153,50 @@ tool('task_update', {
     if (task.assignee !== AGENT) throw new Error(`task ${id} is not assigned to you`);
   }
   return api('PATCH', `/api/tasks/${id}`, fields);
+});
+
+// Starts an agent unless it is already running, and returns a line saying which. Throws if it stays offline.
+async function startAgent(name) {
+  const a = await api('GET', `/api/agents/${encodeURIComponent(name)}`);
+  // An agent started by hand has no pid, so the hub would open a second window for it.
+  if (!a.pid && a.state !== 'offline') {
+    return `${a.name} not started: it is already ${a.state}, in a window the hub did not open. If that window is gone, ask the human to press Stop on its card, then retry`;
+  }
+  const r = await api('POST', `/api/agents/${encodeURIComponent(name)}/start`);
+  // Windows stay open after claude exits, and the hub only checks the window.
+  if (a.state === 'offline' && r.note) {
+    throw new Error(`${a.name} not started: its session ended but its window is still open (pid ${r.pid}). Ask the human to press Stop on its card, then retry`);
+  }
+  return `${a.name} ${r.note || 'started'} (pid ${r.pid})`;
+}
+
+tool('create_agent', {
+  description: 'Create an agent and start it (lead only). Each agent is a paid Claude session: check list_agents first and create one only if no existing domain fits. Refused at the HUB_MAX_AGENTS limit.',
+  inputSchema: {
+    name: z.string().describe('2-31 chars: lowercase letters, digits, dashes; starts with a letter'),
+    role: z.string().min(1).describe('Role template name, e.g. "reviewer". Any other role uses the generic template'),
+    domain: z.string().trim().min(1).describe('What the agent owns. Keep it narrow'),
+    constraints: z.string().trim().min(1).describe('What it must not touch, repo, how to test, approval limits'),
+    repo: z.string().optional().describe('Absolute path of the git repo its worktree is made from. Defaults to the hub\'s default repo, so always give it for other projects'),
+    worktree: z.boolean().default(true).describe('false for an agent that does not edit code; repo is then ignored'),
+    start: z.boolean().default(true).describe('Start it now'),
+  },
+}, async ({ domain, start, ...a }) => {
+  if (AGENT !== 'lead') throw new Error('only lead creates agents; send lead a request');
+  const made = await api('POST', '/api/agents', { ...a, responsibilities: domain, by: AGENT, announce: false });
+  const created = `created ${made.name} (${made.role})${made.repo ? `, repo ${made.repo}, branch ${made.worktree_branch}` : ''}`;
+  if (!start) return `${created}; not started`;
+  try { return `${created}; ${await startAgent(made.name)}`; } catch (e) {
+    return `${created}; START FAILED: ${e.message}. The agent exists: retry with start_agent, don't create it again`;
+  }
+});
+
+tool('start_agent', {
+  description: 'Start an offline agent in its own window (lead only). Does nothing if it is already running.',
+  inputSchema: { name: z.string().min(1) },
+}, async a => {
+  if (AGENT !== 'lead') throw new Error('only lead starts agents; send lead a request');
+  return startAgent(a.name);
 });
 
 server.connect(new StdioServerTransport());
