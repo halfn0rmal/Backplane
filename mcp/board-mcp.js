@@ -31,6 +31,7 @@ const tool = (name, config, fn) => server.registerTool(name, config, async args 
 
 const server = new McpServer({ name: 'board', version: '0.1.0' });
 
+const TASK_STATUSES = ['todo', 'in_progress', 'review', 'done', 'cancelled'];
 const TYPES = ['order', 'request', 'impact', 'info', 'blocker', 'review', 'decision', 'status'];
 
 tool('board_post', {
@@ -41,7 +42,7 @@ tool('board_post', {
     subject: z.string().min(1).max(140),
     body: z.string().default(''),
     certainty: z.enum(['confirmed', 'unverified']),
-    refs: z.record(z.string(), z.any()).optional().describe('e.g. {"branch":"agent/x","commit":"abc1234","files":["a.js"]}'),
+    refs: z.record(z.string(), z.any()).optional().describe('e.g. {"task_id":7,"branch":"agent/x","commit":"abc1234","files":["a.js"]}. task_id (a number) links the message to a task'),
     reply_to: z.number().int().optional().describe('Message id this answers'),
   },
 }, async a => {
@@ -107,5 +108,51 @@ tool('list_agents', {
   name: a.name, role: a.role, responsibilities: a.responsibilities, state: a.state,
   task: a.current_task, branch: a.worktree_branch, blockers: a.blockers.map(b => ({ id: b.id, needs: b.needs, description: b.description })),
 })));
+
+tool('task_list', {
+  description: 'List tasks on the board. Open tasks only, unless all=true.',
+  inputSchema: {
+    mine: z.boolean().optional().describe('Only tasks assigned to you'),
+    all: z.boolean().optional().describe('Include done and cancelled tasks'),
+  },
+}, async a => (await api('GET', '/api/tasks')).filter(t =>
+  (a.all || !['done', 'cancelled'].includes(t.status)) && (!a.mine || t.assignee === AGENT)));
+
+tool('task_create', {
+  description: 'Create a task (lead only). Then put its id in refs.task_id of the order.',
+  inputSchema: {
+    title: z.string().min(1),
+    description: z.string().optional(),
+    assignee: z.string().optional().describe('Agent name; omit to leave unassigned'),
+    source_message_id: z.number().int().optional().describe('Id of the human message this came from'),
+    repo: z.string().optional(),
+    branch: z.string().optional(),
+  },
+}, async a => {
+  if (AGENT !== 'lead') throw new Error('only lead creates tasks; send lead a request');
+  return api('POST', '/api/tasks', { ...a, created_by: AGENT });
+});
+
+tool('task_update', {
+  description: 'Update a task. Only lead may update tasks not assigned to it, change the assignee, or set done or cancelled.',
+  inputSchema: {
+    id: z.number().int(),
+    status: z.enum(TASK_STATUSES).optional(),
+    title: z.string().min(1).optional(),
+    description: z.string().optional(),
+    assignee: z.string().nullable().optional().describe('Lead only. Agent name, or null to unassign'),
+    repo: z.string().nullable().optional(),
+    branch: z.string().nullable().optional(),
+  },
+}, async ({ id, ...fields }) => {
+  if (AGENT !== 'lead') {
+    if (['done', 'cancelled'].includes(fields.status)) throw new Error(`only lead sets ${fields.status}`);
+    if (fields.assignee !== undefined && fields.assignee !== AGENT) throw new Error('only lead changes the assignee');
+    const task = (await api('GET', '/api/tasks')).find(t => t.id === id);
+    if (!task) throw new Error(`no task ${id}`);
+    if (task.assignee !== AGENT) throw new Error(`task ${id} is not assigned to you`);
+  }
+  return api('PATCH', `/api/tasks/${id}`, fields);
+});
 
 server.connect(new StdioServerTransport());

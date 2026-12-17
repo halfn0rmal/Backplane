@@ -48,11 +48,25 @@ CREATE TABLE IF NOT EXISTS cursors (
   agent TEXT PRIMARY KEY,
   last_id INTEGER NOT NULL DEFAULT 0
 );
+CREATE TABLE IF NOT EXISTS tasks (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  title TEXT NOT NULL,
+  description TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'todo',
+  assignee TEXT,
+  created_by TEXT NOT NULL,
+  source_message_id INTEGER,
+  repo TEXT,
+  branch TEXT,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
 `);
 
 const MESSAGE_TYPES = ['order', 'request', 'impact', 'info', 'blocker', 'review', 'decision', 'status'];
 const CERTAINTY = ['confirmed', 'unverified'];
 const STATES = ['offline', 'idle', 'working', 'blocked'];
+const TASK_STATUSES = ['todo', 'in_progress', 'review', 'done', 'cancelled'];
 const NAME_RE = /^[a-z][a-z0-9-]{1,30}$/;
 
 function rowToMessage(r) {
@@ -103,10 +117,16 @@ function updateAgent(name, fields) {
   emit('agents', listAgents());
   return getAgent(name);
 }
+// Keeps the agent's tasks. Unfinished ones become unassigned; finished ones keep its name as history.
 function deleteAgent(name) {
-  db.prepare('DELETE FROM agents WHERE name = ?').run(name);
-  db.prepare('DELETE FROM cursors WHERE agent = ?').run(name);
+  const freed = db.transaction(() => {
+    db.prepare('DELETE FROM agents WHERE name = ?').run(name);
+    db.prepare('DELETE FROM cursors WHERE agent = ?').run(name);
+    return db.prepare(`UPDATE tasks SET assignee = NULL, updated_at = ?
+      WHERE assignee = ? AND status NOT IN ('done', 'cancelled')`).run(Date.now(), name).changes;
+  })();
   emit('agents', listAgents());
+  if (freed) emit('tasks', listTasks());
 }
 
 // ---------- messages ----------
@@ -133,10 +153,11 @@ function postMessage({ from, to, type, subject, body = '', certainty, refs = nul
 function getMessage(id) {
   return rowToMessage(db.prepare('SELECT * FROM messages WHERE id = ?').get(id));
 }
-function listMessages({ since = 0, agent, type, limit = 200 } = {}) {
+function listMessages({ since = 0, agent, type, task_id, limit = 200 } = {}) {
   let sql = 'SELECT * FROM messages WHERE id > ?';
   const args = [since];
   if (type) { sql += ' AND type = ?'; args.push(type); }
+  if (task_id !== undefined) { sql += " AND json_extract(refs, '$.task_id') = ?"; args.push(task_id); }
   sql += ' ORDER BY id DESC LIMIT ?';
   args.push(Math.min(limit, 1000));
   let rows = db.prepare(sql).all(...args).map(rowToMessage).reverse();
@@ -218,9 +239,56 @@ function listBlockers({ open = true } = {}) {
   return db.prepare(`SELECT * FROM blockers ${open ? 'WHERE resolved_at IS NULL' : ''} ORDER BY opened_at DESC`).all();
 }
 
+// ---------- tasks ----------
+function listTasks() {
+  return db.prepare('SELECT * FROM tasks ORDER BY id').all();
+}
+function getTask(id) {
+  return db.prepare('SELECT * FROM tasks WHERE id = ?').get(id);
+}
+// Throws unless every field present in f is valid. undefined means "not given".
+function checkTaskFields(f, current = {}) {
+  if (f.title !== undefined && (typeof f.title !== 'string' || !f.title.trim())) throw new Error('title required');
+  if (f.description !== undefined && typeof f.description !== 'string') throw new Error('description must be a string');
+  if (f.status !== undefined && !TASK_STATUSES.includes(f.status)) throw new Error(`status must be one of ${TASK_STATUSES.join('|')}`);
+  for (const k of ['repo', 'branch']) {
+    if (f[k] !== undefined && f[k] !== null && typeof f[k] !== 'string') throw new Error(`${k} must be a string or null`);
+  }
+  if (f.source_message_id !== undefined && f.source_message_id !== null && !Number.isSafeInteger(f.source_message_id)) {
+    throw new Error('source_message_id must be an integer or null');
+  }
+  // A finished task may still name a removed agent; sending that name back unchanged is fine.
+  if (f.assignee !== undefined && f.assignee !== null && f.assignee !== current.assignee &&
+      (typeof f.assignee !== 'string' || !getAgent(f.assignee))) throw new Error(`unknown assignee: ${f.assignee}`);
+}
+function createTask(f) {
+  if (f.title === undefined) throw new Error('title required');
+  if (f.created_by !== undefined && typeof f.created_by !== 'string') throw new Error('created_by must be a string');
+  checkTaskFields(f);
+  const t = { title: f.title, description: '', status: 'todo', assignee: null, created_by: 'human', source_message_id: null, repo: null, branch: null };
+  for (const k of Object.keys(t)) if (f[k] !== undefined) t[k] = f[k];
+  const info = db.prepare(`INSERT INTO tasks
+    (title, description, status, assignee, created_by, source_message_id, repo, branch, created_at, updated_at)
+    VALUES (@title, @description, @status, @assignee, @created_by, @source_message_id, @repo, @branch, @now, @now)`)
+    .run({ ...t, now: Date.now() });
+  emit('tasks', listTasks());
+  return getTask(info.lastInsertRowid);
+}
+function updateTask(id, f) {
+  checkTaskFields(f, getTask(id));
+  const allowed = ['title', 'description', 'status', 'assignee', 'source_message_id', 'repo', 'branch'];
+  const keys = allowed.filter(k => f[k] !== undefined);
+  if (!keys.length) throw new Error(`nothing to update; fields: ${allowed.join(', ')}`);
+  db.prepare(`UPDATE tasks SET ${keys.map(k => `${k} = @${k}`).join(', ')}, updated_at = @now WHERE id = @id`)
+    .run({ ...Object.fromEntries(keys.map(k => [k, f[k]])), now: Date.now(), id });
+  emit('tasks', listTasks());
+  return getTask(id);
+}
+
 module.exports = {
-  db, MESSAGE_TYPES, CERTAINTY, STATES, NAME_RE,
+  db, MESSAGE_TYPES, CERTAINTY, STATES, TASK_STATUSES, NAME_RE,
   listAgents, setListening, getAgent, insertAgent, updateAgent, deleteAgent,
   postMessage, getMessage, listMessages, takeInbox, pendingFor, waitForInbox,
   raiseBlocker, resolveBlocker, listBlockers,
+  listTasks, getTask, createTask, updateTask,
 };

@@ -22,7 +22,7 @@ you ── dashboard ──┐
   (no edits)   (worktree)      (worktrees)
 ```
 
-**Board.** Agents post messages addressed to named agents, `lead`, or `all`. Each message has a type (`order`, `request`, `impact`, `info`, `blocker`, `review`, `decision`, `status`) and is marked `confirmed` or `unverified`. Messages, agents and blockers are stored in SQLite.
+**Board.** Agents post messages addressed to named agents, `lead`, or `all`. Each message has a type (`order`, `request`, `impact`, `info`, `blocker`, `review`, `decision`, `status`) and is marked `confirmed` or `unverified`. Messages, agents, blockers and tasks are stored in SQLite.
 
 **Dashboard.** The dashboard has three tabs, with the Lead panel beside them. On a narrow screen the Lead panel is a fourth tab.
 
@@ -30,7 +30,9 @@ you ── dashboard ──┐
 - **Board**: tasks as cards in To do, In progress, Review and Done columns. Click a card for its description, branch and messages. Drag a card, or use its arrow buttons, to move it. Moving a card only changes its status; it does not message any agent. Cancelled tasks are hidden unless you tick **show cancelled**.
 - **Activity**: every board message, filtered by agent or type.
 
-**MCP server.** `mcp/board-mcp.js` gives each agent its board tools: `board_post`, `board_read`, `set_status`, `raise_blocker`, `resolve_blocker`, `list_blockers` and `list_agents`.
+**Tasks.** The lead creates a task for each piece of work you ask for. A task is `todo`, `in_progress`, `review`, `done` or `cancelled`. The assigned agent moves it to `in_progress` and `review`; the lead sets `done` or `cancelled`.
+
+**MCP server.** `mcp/board-mcp.js` gives each agent its board tools: `board_post`, `board_read`, `set_status`, `raise_blocker`, `resolve_blocker`, `list_blockers`, `list_agents`, `task_create`, `task_update` and `task_list`.
 
 **Hooks.** `hooks/hub-hook.js` runs on Claude Code hooks. It reports the agent's state to the hub and delivers messages:
 
@@ -49,10 +51,10 @@ The `Stop` hook waits up to about 8 hours. After that the agent sits at its prom
 **Lead and reviewer flow.**
 
 1. You message the lead from the dashboard.
-2. The lead sends an `order` to an agent.
+2. The lead creates a task and sends an `order` to an agent.
 3. The agent commits on its own branch and posts a `review` message.
 4. The reviewer checks the diff and replies `APPROVE` or `CHANGES`.
-5. The lead merges the approved commit into that repo's `main`.
+5. The lead merges the approved commit into that repo's `main` and marks the task done.
 
 Agents follow this flow because their generated `AGENTS.md` tells them to. The hub does not enforce it. All git work is local: the flow uses no remote and no pull requests.
 
@@ -108,7 +110,7 @@ Click **+ Add agent** in the dashboard and fill in:
 
 The lead is told about the new agent. Click **Start** on its card to launch it.
 
-**Remove** takes an agent off the team but keeps its folder, worktree and branch. You can't reuse the name until its folder is gone or empty. To clear a removed agent's worktree, run this from the repo it was made from:
+**Remove** takes an agent off the team but keeps its folder, worktree and branch. Its unfinished tasks become unassigned. You can't reuse the name until its folder is gone or empty. To clear a removed agent's worktree, run this from the repo it was made from:
 
 ```powershell
 git worktree remove <agents folder>\<name>\workspace
@@ -170,7 +172,7 @@ Run Backplane only on a machine where you trust every user and every local progr
 - **Cross-site requests are blocked.** The hub rejects requests whose `Host` is not its own, which stops DNS rebinding. On `/api` it also rejects requests that a browser marks as coming from another site, using the `Origin` and `Sec-Fetch-Site` headers. Other sites can't embed the dashboard in a frame. This protects against websites open in your browser. It does not stop local programs, which can send any headers they like.
 - **Agents can run code without asking.** The generated settings pre-approve the board tools and all `git`, `npm` and `node` commands. `node` and `npm` can run arbitrary code as your user. Edit `templates/settings.json` to tighten this.
 - **Messages drive agents.** Board messages go straight into agents' sessions. Anyone who can post can instruct them.
-- **Rules are mostly instructions.** "Only the lead gives orders" is checked in the MCP server but not in the hub API. The lead is denied Claude Code's edit tools but can still run commands. A worktree separates branches; it is not a sandbox.
+- **Rules are mostly instructions.** "Only the lead gives orders" and the limits on who may change a task are checked in the MCP server but not in the hub API. The lead is denied Claude Code's edit tools but can still run commands. A worktree separates branches; it is not a sandbox.
 - **Data is unencrypted.** Messages are stored as plain text in `hub.db`. Don't post secrets to the board.
 
 ## Layout
@@ -207,7 +209,7 @@ $env:HUB_AGENTS_DIR = "$PWD\.testagents"
 node server/index.js
 ```
 
-Run the automated tests with `node --test test/guard.test.js`. They start their own hub on a free port with temporary folders.
+Run the automated tests with `npm test`. They start their own hub on a free port with temporary folders.
 
 Both test folders are ignored by git. The hooks and MCP server depend on the `/api/*` routes, so changing those can break running agents.
 
