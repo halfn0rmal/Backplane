@@ -43,6 +43,7 @@ function writeAgentFiles(a) {
     NAME: a.name,
     ROLE: a.role,
     RESPONSIBILITIES: a.responsibilities || '(none given — ask lead)',
+    CONSTRAINTS: a.constraints || '(none beyond the rules in this file)',
     HUB_URL: cfg.HUB_URL,
     HUB_ROOT: fwd(cfg.REPO_ROOT),
     FOLDER: fwd(a.folder),
@@ -66,15 +67,27 @@ function writeAgentFiles(a) {
  * @param {object} o
  * @param {string} o.name            lowercase id, e.g. "reviewer"
  * @param {string} o.role            role key; matches templates/roles/<role>.md or uses generic
- * @param {string} o.responsibilities free text inserted into AGENTS.md
+ * @param {string} o.responsibilities the agent's domain; free text inserted into AGENTS.md
+ * @param {string} [o.constraints]   limits on the agent; free text inserted into AGENTS.md
  * @param {string} [o.repo]          repo to create worktree from (default cfg.DEFAULT_REPO)
  * @param {boolean} [o.worktree]     create workspace/ worktree (default true, except lead)
  * @param {boolean} [o.announce]     post new-member message to lead (default true)
+ * @param {string} [o.by]            agent creating it (create_agent tool). Subject to cfg.MAX_AGENTS,
+ *                                   and responsibilities and constraints become required
  */
 function createAgent(o) {
   const name = String(o.name || '').trim().toLowerCase();
   const role = String(o.role || '').trim().toLowerCase();
   const responsibilities = String(o.responsibilities || '').trim();
+  const constraints = String(o.constraints || '').trim();
+  if (o.by) {
+    if (!responsibilities) throw new Error('domain required');
+    if (!constraints) throw new Error('constraints required');
+    const count = store.listAgents().length;
+    if (count >= cfg.MAX_AGENTS) {
+      throw new Error(`agent limit reached: ${count} on the team, HUB_MAX_AGENTS is ${cfg.MAX_AGENTS}. Use an existing agent, or ask the human to remove one or raise the limit`);
+    }
+  }
   if (!store.NAME_RE.test(name)) throw new Error('name: lowercase letters, digits, dashes; 2-31 chars; starts with a letter');
   if (['all', 'human'].includes(name)) throw new Error(`name "${name}" is reserved`);
   if (!role) throw new Error('role required');
@@ -88,19 +101,19 @@ function createAgent(o) {
 
   fs.mkdirSync(folder, { recursive: true });
   try {
-    writeAgentFiles({ name, role, responsibilities, folder, repo, worktree_branch: branch });
+    writeAgentFiles({ name, role, responsibilities, constraints, folder, repo, worktree_branch: branch });
     if (wantWorktree) addWorktree(repo, path.join(folder, 'workspace'), branch);
   } catch (e) {
     fs.rmSync(folder, { recursive: true, force: true });
     throw e;
   }
 
-  store.insertAgent({ name, role, responsibilities, folder, repo, worktree_branch: branch });
+  store.insertAgent({ name, role, responsibilities, constraints, folder, repo, worktree_branch: branch });
   if (o.announce !== false && name !== 'lead' && store.getAgent('lead')) {
     store.postMessage({
       from: 'hub', to: ['lead'], type: 'info', certainty: 'confirmed',
       subject: `New member: ${name} (${role})`,
-      body: `Responsibilities: ${responsibilities || '(none)'}\nFolder: ${folder}${branch ? `\nBranch: ${branch}` : ''}\nState: offline until started.`,
+      body: `Responsibilities: ${responsibilities || '(none)'}${constraints ? `\nConstraints: ${constraints}` : ''}\nFolder: ${folder}${branch ? `\nBranch: ${branch}` : ''}\nState: offline until started.`,
     });
   }
   return store.getAgent(name);

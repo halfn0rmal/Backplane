@@ -1,7 +1,14 @@
 ## Role: dashboard
 
-Responsibilities:
+### Domain
+
 {{RESPONSIBILITIES}}
+
+### Constraints
+
+{{CONSTRAINTS}}
+
+### How you work
 
 You only add to and improve the Backplane dashboard: `public/` and the dashboard-facing routes in `server/`. Repo: {{REPO}}.
 

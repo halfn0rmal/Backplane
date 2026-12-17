@@ -1,4 +1,4 @@
-// A hub.db written before tasks existed must open in place with its data kept.
+// A hub.db written before tasks and agent constraints existed must open in place with its data kept.
 const test = require('node:test');
 const assert = require('node:assert');
 const path = require('path');
@@ -36,9 +36,12 @@ const before = dataDir => {
 test('an existing hub.db is upgraded in place', () => withHub({ before }, async hub => {
   const [lead] = await hub.api('GET', '/api/agents');
   assert.strictEqual(lead.responsibilities, 'old text');
+  assert.strictEqual(lead.constraints, '');
   assert.strictEqual(lead.repo, 'C:/repo');
   assert.strictEqual(lead.blockers[0].description, 'stuck');
   assert.deepStrictEqual((await hub.api('GET', '/api/messages')).map(m => m.subject), ['read', 'unread']);
   assert.deepStrictEqual((await hub.api('GET', '/api/agents/lead/inbox')).map(m => m.subject), ['unread']);
   assert.strictEqual((await hub.api('POST', '/api/tasks', { title: 'A', assignee: 'lead' })).id, 1);
+  const added = await hub.api('POST', '/api/agents', { name: 'new', role: 'x', worktree: false, constraints: 'c' });
+  assert.strictEqual(added.constraints, 'c');
 }));

@@ -14,6 +14,7 @@ CREATE TABLE IF NOT EXISTS agents (
   name TEXT PRIMARY KEY,
   role TEXT NOT NULL,
   responsibilities TEXT NOT NULL DEFAULT '',
+  constraints TEXT NOT NULL DEFAULT '',
   folder TEXT NOT NULL,
   repo TEXT,
   worktree_branch TEXT,
@@ -66,6 +67,11 @@ CREATE TABLE IF NOT EXISTS tasks (
 const MESSAGE_TYPES = ['order', 'request', 'impact', 'info', 'blocker', 'review', 'decision', 'status'];
 const CERTAINTY = ['confirmed', 'unverified'];
 const STATES = ['offline', 'idle', 'working', 'blocked'];
+// Databases created before agents had constraints.
+if (!db.pragma('table_info(agents)').some(c => c.name === 'constraints')) {
+  db.exec("ALTER TABLE agents ADD COLUMN constraints TEXT NOT NULL DEFAULT ''");
+}
+
 const TASK_STATUSES = ['todo', 'in_progress', 'review', 'done', 'cancelled'];
 const NAME_RE = /^[a-z][a-z0-9-]{1,30}$/;
 
@@ -99,9 +105,9 @@ function getAgent(name) {
   return db.prepare('SELECT * FROM agents WHERE name = ?').get(name);
 }
 function insertAgent(a) {
-  db.prepare(`INSERT INTO agents (name, role, responsibilities, folder, repo, worktree_branch, created_at)
-              VALUES (@name, @role, @responsibilities, @folder, @repo, @worktree_branch, @created_at)`)
-    .run({ repo: null, worktree_branch: null, ...a, created_at: Date.now() });
+  db.prepare(`INSERT INTO agents (name, role, responsibilities, constraints, folder, repo, worktree_branch, created_at)
+              VALUES (@name, @role, @responsibilities, @constraints, @folder, @repo, @worktree_branch, @created_at)`)
+    .run({ constraints: '', repo: null, worktree_branch: null, ...a, created_at: Date.now() });
   // New agents only see messages posted after they joined.
   const max = db.prepare('SELECT COALESCE(MAX(id),0) m FROM messages').get().m;
   db.prepare('INSERT OR REPLACE INTO cursors (agent, last_id) VALUES (?, ?)').run(a.name, max);

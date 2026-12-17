@@ -24,9 +24,11 @@ Hooks and board-mcp depend on: `POST /api/agents/:name/status`, `GET /api/agents
 - Removing an agent unassigns its unfinished tasks. Finished tasks keep its name, so `assignee` may name an agent that no longer exists.
 - Messages link to a task through `refs.task_id` (number). `GET /api/messages?task_id=N` filters on it before applying `limit`.
 - SSE `/api/events`: `agents` and `tasks` send the full array on connect and on every change; `message` sends each new message.
+- `POST /api/agents`: `name, role, responsibilities, constraints, repo, worktree, announce, by`. `responsibilities` is the agent's domain. `by` is set by the `create_agent` tool: it makes `responsibilities` and `constraints` required and applies `HUB_MAX_AGENTS`. The dashboard form sends no `by` and is not limited.
+- `create_agent` and `start_agent` are lead only, checked in `board-mcp.js`.
 - Who may change a task is checked in `board-mcp.js`, not in the API.
 
 ## Testing
-`npm test` runs every file in `test/`, each against its own temporary hub.
+`npm test` runs every file in `test/`, each against its own temporary hub. Tests that start agents preload `test/stub-launch.js`, so no window opens.
 
 Run a throwaway hub: `$env:HUB_PORT=4199; $env:HUB_DATA_DIR="$PWD/.testdata"; $env:HUB_AGENTS_DIR="$PWD/.testagents"; node server/index.js`.

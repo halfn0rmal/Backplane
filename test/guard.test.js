@@ -205,8 +205,8 @@ test('board-mcp tools still work', async () => {
   try {
     const { tools } = await client.listTools();
     assert.deepStrictEqual(tools.map(t => t.name).sort(),
-      ['board_post', 'board_read', 'list_agents', 'list_blockers', 'raise_blocker', 'resolve_blocker', 'set_status',
-        'task_create', 'task_list', 'task_update']);
+      ['board_post', 'board_read', 'create_agent', 'list_agents', 'list_blockers', 'raise_blocker', 'resolve_blocker',
+        'set_status', 'start_agent', 'task_create', 'task_list', 'task_update']);
     const refs = { branch: 'agent/x', files: ['a.js'], n: 1 };
     await call('board_post', { to: ['human'], type: 'info', subject: 'via mcp', certainty: 'confirmed', refs });
     const sent = JSON.parse(await call('board_read', { limit: 1 }))[0];
