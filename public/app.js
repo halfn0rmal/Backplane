@@ -130,7 +130,7 @@ function msgHtml(m, { compact = false } = {}) {
     <div class="mh"><span>#${m.id}</span><b>${esc(m.from)}</b>${compact ? '' : `→ ${esc(m.to.join(', '))}`}
       <span class="mt ${esc(m.type)}">${esc(m.type)}</span>
       ${m.certainty === 'unverified' ? '<span class="unv">unverified</span>' : ''}
-      ${m.reply_to ? `<span>re #${m.reply_to}</span>` : ''}
+      ${m.reply_to ? `<span>re #${esc(m.reply_to)}</span>` : ''}
       <span>${time(m.ts)}</span></div>
     <div class="ms">${esc(m.subject)}</div>
     ${m.body ? `<div class="mb">${esc(m.body)}</div>` : ''}${refs}
@@ -161,7 +161,7 @@ function addMessage(m) {
   state.lastId = m.id;
   if (state.messages.length > 2000) state.messages.splice(0, state.messages.length - 2000);
   renderFeed(); renderChat();
-  if (taskOf(m) === openTaskId) renderTaskMessages();
+  if (openTaskId !== null && taskOf(m) === openTaskId) renderTaskMessages();
 }
 
 $('#f-type').innerHTML += TYPES.map(t => `<option>${t}</option>`).join('');
