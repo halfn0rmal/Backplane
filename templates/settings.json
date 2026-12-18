@@ -30,6 +30,9 @@
     "Stop": [
       { "hooks": [ { "type": "command", "command": "node", "args": ["{{HUB_ROOT}}/hooks/hub-hook.js", "{{NAME}}", "watch", "2147483"], "asyncRewake": true, "timeout": 2147483 } ] }
     ],
+    "StopFailure": [
+      { "hooks": [ { "type": "command", "command": "node", "args": ["{{HUB_ROOT}}/hooks/hub-hook.js", "{{NAME}}", "watch", "2147483"], "asyncRewake": true, "timeout": 2147483 } ] }
+    ],
     "SessionEnd": [
       { "hooks": [ { "type": "command", "command": "node", "args": ["{{HUB_ROOT}}/hooks/hub-hook.js", "{{NAME}}", "session-end"], "timeout": 10 } ] }
     ]

@@ -42,6 +42,7 @@ you ── dashboard ──┐
 | `UserPromptSubmit` | Marks the agent working and delivers unread messages |
 | `PostToolUse` | Delivers new messages while the agent is working |
 | `Stop` | Starts the board watcher |
+| `StopFailure` | Starts the board watcher when an API error ended the turn; it waits 5 minutes before waking the agent |
 | `SessionEnd` | Marks the agent offline |
 
 **Board watcher.** The `Stop` hook runs in the background (`asyncRewake`), so the turn ends and the agent sits idle at its prompt; you can type in its window. The watcher waits for an unread message for the agent, then wakes the agent with it. Messages for other agents don't wake it. Delivery during a turn is left to `PostToolUse`, and each turn end starts a new watcher. There is one watcher per agent: a new one, a typed prompt or the session end replaces it. The dashboard shows "not listening to board" when none is waiting.

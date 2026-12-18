@@ -9,9 +9,9 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 const procs = new Set();
 
 // Starts a hook process for agent "wa". done resolves with { code, out, err }.
-function hook(url, mode, input = {}, args = []) {
+function hook(url, mode, input = {}, args = [], env = {}) {
   const p = spawn(process.execPath, [path.join(ROOT, 'hooks', 'hub-hook.js'), 'wa', mode, ...args], {
-    env: { ...process.env, HUB_URL: url },
+    env: { ...process.env, HUB_URL: url, ...env },
   });
   let out = '', err = '';
   p.stdout.on('data', c => { out += c; });
@@ -31,7 +31,7 @@ function setup(fn) {
       await addAgent(hub, 'wa');
       const h = {
         hub,
-        hook: (mode, input, args) => hook(hub.url, mode, input, args),
+        hook: (mode, input, args, env) => hook(hub.url, mode, input, args, env),
         run: (mode, input, args) => hook(hub.url, mode, input, args).done,
         post: (subject, extra = {}) => hub.api('POST', '/api/messages', { from: 'human', to: ['wa'], type: 'order', certainty: 'confirmed', subject, ...extra }),
         unread: async () => (await hub.api('GET', '/api/agents/wa/inbox?peek=1')).map(m => m.subject),
@@ -110,6 +110,32 @@ test('one watcher: a newer one, a prompt or the session end retires the old one'
   assert.strictEqual((await d.done).code, 0);
   const after = await h.agent();
   assert.strictEqual(after.state, 'offline');
+  assert.strictEqual(after.listening, false);
+}));
+
+test('listening is true only while a watcher is connected', T, () => setup(async h => {
+  assert.strictEqual((await h.agent()).listening, false);
+  const w = h.hook('watch');
+  assert.ok(await h.listening());
+  await h.post('wake');
+  const r = await w.done;
+  assert.strictEqual((await h.agent()).listening, false);
+  await h.run('prompt', { prompt: wakePrompt(r.err) });
+  const x = h.hook('watch');
+  assert.ok(await h.listening());
+  x.p.kill();
+  await x.done;
+  for (let i = 0; i < 40 && (await h.agent()).listening; i++) await sleep(50);
+  assert.strictEqual((await h.agent()).listening, false);
+}));
+
+test('after an API error the watcher waits before waking the agent', T, () => setup(async h => {
+  await h.post('pending');
+  const t0 = Date.now();
+  const r = await h.hook('watch', { hook_event_name: 'StopFailure' }, [], { HUB_WATCH_AFTER_FAILURE_MS: '1500' }).done;
+  assert.strictEqual(r.code, 2);
+  assert.match(r.err, /pending/);
+  assert.ok(Date.now() - t0 >= 1500);
 }));
 
 test('a watcher near its time limit wakes the session so the turn end starts a new one', T, () => setup(async h => {

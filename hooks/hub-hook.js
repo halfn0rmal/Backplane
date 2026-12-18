@@ -3,7 +3,8 @@
 // Usage: node hub-hook.js <agent> <mode> [timeoutSeconds]
 // Modes: session-start | prompt | post-tool | watch | session-end | stop (settings from before the watcher)
 //
-// watch is the board watcher: a background hook (asyncRewake) started at every turn end. It waits until the board has unread messages for this agent, then exits with code 2, which
+// watch is the board watcher: a background hook (asyncRewake) started at every turn end, by the Stop
+// hook, or by StopFailure when an API error ended the turn. It waits until the board has unread messages for this agent, then exits with code 2, which
 // wakes the idle session with them. It leaves them unread; the woken turn's prompt hook marks them
 // read, so a wake-up that never reaches the session is repeated by the next watcher.
 const fs = require('fs');
@@ -12,6 +13,9 @@ const path = require('path');
 const [agent, mode, timeoutArg] = process.argv.slice(2);
 const HUB = process.env.HUB_URL || 'http://127.0.0.1:4100';
 const POLL_MS = 5 * 60 * 1000;
+// After an API error ends a turn, wait this long before waking the agent, so an outage or usage limit
+// doesn't turn into a fast loop of failing turns.
+const AFTER_FAILURE_MS = Number(process.env.HUB_WATCH_AFTER_FAILURE_MS || 5 * 60 * 1000);
 const MAX_CONTEXT = 9000;
 // Holds the pid of the agent's current watcher. A watcher exits once the file names another.
 const LOCK = path.join(os.tmpdir(), `backplane-watcher-${agent}-${HUB.replace(/\W+/g, '_')}.pid`);
@@ -60,7 +64,7 @@ const retireWatcher = () => { try { fs.writeFileSync(LOCK, 'none'); } catch { /*
 
 // Runs until the agent has unread messages, a newer watcher replaces it, or its hook timeout nears.
 // Near the timeout it wakes the session with a note to end the turn, so the turn end starts a new one.
-async function watch() {
+async function watch(input) {
   const me = String(process.pid);
   const retired = () => readLock() !== me;
   // Exit code 2 wakes the session with the text.
@@ -69,6 +73,7 @@ async function watch() {
   fs.watchFile(LOCK, { interval: 1000 }, () => { if (retired()) process.exit(0); });
   const deadline = Date.now() + (Number(timeoutArg) || 600) * 1000 - 60000;
   await setStatus('idle').catch(() => {});
+  if (input.hook_event_name === 'StopFailure') await sleep(AFTER_FAILURE_MS);
   while (Date.now() < deadline) {
     let msgs;
     try {
@@ -136,7 +141,7 @@ async function main() {
       break;
     }
     case 'watch':
-      await watch();
+      await watch(input);
       break;
     case 'stop':
       await legacyStop();
