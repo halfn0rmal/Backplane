@@ -79,6 +79,19 @@ test('start_agent starts an offline agent once', () => withStub({}, async (hub, 
   assert.strictEqual(launches().length, 2);
 }));
 
+test('start_agent during a start reports success, not an old open window', () =>
+  withStub({ HUB_TERMINAL: 'wt', STUB_LAUNCH_PID_DELAY: '3000' }, async (hub, launches) => {
+    for (const name of ['lead', 'docs']) await addAgent(hub, name);
+    const lead = await hub.mcp('lead');
+    const first = hub.api('POST', '/api/agents/docs/start');
+    for (let i = 0; i < 200 && !launches().length; i++) await new Promise(r => setTimeout(r, 10));
+    assert.strictEqual((await hub.api('GET', '/api/agents/docs')).state, 'offline'); // still starting
+    const r = await lead('start_agent', { name: 'docs' });
+    assert.ok(!r.error, r.text);
+    assert.strictEqual(r.text, `docs started (pid ${(await first).pid})`);
+    assert.strictEqual(launches().length, 1);
+  }));
+
 test('a failed start says the agent was still created', () => withStub({ STUB_LAUNCH_FAIL: 'docs' }, async hub => {
   await addAgent(hub, 'lead');
   const r = await (await hub.mcp('lead'))('create_agent', { ...spec, name: 'docs' });

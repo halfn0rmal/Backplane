@@ -198,7 +198,7 @@ test('a second Start while the tab is starting joins the first: one tab', () =>
     await tabOpened(calls);
     const second = await hub.api('POST', '/api/agents/docs/start');
     assert.strictEqual(second.pid, (await first).pid);
-    assert.strictEqual(second.note, 'already running');
+    assert.deepStrictEqual([second.joined, second.note], [true, undefined]);
     assert.strictEqual(calls().length, 1);
   }, { pidDelay: 800 }));
 

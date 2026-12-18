@@ -56,7 +56,8 @@ const starting = new Map();
 
 async function start(agent) {
   const current = starting.get(agent.name);
-  if (current) return { ...await current.promise, note: 'already running' };
+  // No note: start_agent takes a note on an offline agent to mean an old window is still open.
+  if (current) return { ...await current.promise, joined: true };
   const abort = new AbortController();
   const promise = launchAgent(agent, abort.signal);
   starting.set(agent.name, { promise, abort });
