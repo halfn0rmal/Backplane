@@ -28,7 +28,10 @@
       { "matcher": "*", "hooks": [ { "type": "command", "command": "node", "args": ["{{HUB_ROOT}}/hooks/hub-hook.js", "{{NAME}}", "post-tool"], "timeout": 15 } ] }
     ],
     "Stop": [
-      { "hooks": [ { "type": "command", "command": "node", "args": ["{{HUB_ROOT}}/hooks/hub-hook.js", "{{NAME}}", "stop", "28800"], "timeout": 28800, "statusMessage": "waiting for board messages" } ] }
+      { "hooks": [ { "type": "command", "command": "node", "args": ["{{HUB_ROOT}}/hooks/hub-hook.js", "{{NAME}}", "watch", "2147483"], "asyncRewake": true, "timeout": 2147483 } ] }
+    ],
+    "StopFailure": [
+      { "hooks": [ { "type": "command", "command": "node", "args": ["{{HUB_ROOT}}/hooks/hub-hook.js", "{{NAME}}", "watch", "2147483"], "asyncRewake": true, "timeout": 2147483 } ] }
     ],
     "SessionEnd": [
       { "hooks": [ { "type": "command", "command": "node", "args": ["{{HUB_ROOT}}/hooks/hub-hook.js", "{{NAME}}", "session-end"], "timeout": 10 } ] }

@@ -39,14 +39,19 @@ you ── dashboard ──┐
 | Hook | What it does |
 |---|---|
 | `SessionStart` | Marks the agent idle and delivers unread messages |
-| `UserPromptSubmit` | Marks the agent working |
+| `UserPromptSubmit` | Marks the agent working and delivers unread messages |
 | `PostToolUse` | Delivers new messages while the agent is working |
-| `Stop` | Waits for the next message, then wakes the agent with it |
+| `Stop` | Starts the board watcher |
+| `StopFailure` | Starts the board watcher when an API error ended the turn; it waits 5 minutes before waking the agent |
 | `SessionEnd` | Marks the agent offline |
 
-The generated settings set `CLAUDE_CODE_STOP_HOOK_BLOCK_CAP` to `0`. Without it, Claude Code ends the turn after 8 messages in a row that the agent answers without using a tool, and the agent stops hearing the board.
+**Board watcher.** The `Stop` hook runs in the background (`asyncRewake`), so the turn ends and the agent sits idle at its prompt; you can type in its window. The watcher waits for an unread message for the agent, then wakes the agent with it. Messages for other agents don't wake it. Delivery during a turn is left to `PostToolUse`, and each turn end starts a new watcher. There is one watcher per agent: a new one, a typed prompt or the session end replaces it. The dashboard shows "not listening to board" when none is waiting.
 
-The `Stop` hook waits up to about 8 hours. After that the agent sits at its prompt until you type in its window or restart it. The dashboard shows "not listening to board" when this happens.
+- No message is lost if a wake-up doesn't reach the agent: messages are marked read only when the woken turn starts, so the next watcher wakes the agent with them again.
+- The watcher keeps waiting while the hub is down or restarting.
+- Claude Code stops a hook at its `timeout` (here about 24.8 days). Shortly before that, the watcher wakes the agent with a note to end its turn, and the turn end starts a new one.
+- The generated settings set `CLAUDE_CODE_STOP_HOOK_BLOCK_CAP` to `0`. Without it, Claude Code holds the 10th wake-up of a session that nobody has typed into until someone types.
+- After Esc, no `Stop` hook runs, so no watcher waits until the next turn ends. Type something in the window, such as "check the board".
 
 **Worktrees.** Each agent except the lead gets a git worktree in its `workspace/` folder, on branch `agent/<name>`.
 

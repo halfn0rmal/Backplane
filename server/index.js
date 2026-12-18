@@ -61,12 +61,13 @@ app.post('/api/agents/:name/status', wrap(req => {
 }));
 
 // Inbox: undelivered messages for the agent. ?wait=ms long-polls. ?peek=1 does not advance cursor.
+// Both together: wait until there are unread messages, and leave them unread (the board watcher).
 app.get('/api/agents/:name/inbox', wrap(async (req, res) => {
   const name = need(req.params.name).name;
-  if (req.query.peek) return store.pendingFor(name);
+  const peek = !!req.query.peek;
   const wait = Math.min(Number(req.query.wait || 0), 10 * 60 * 1000);
-  if (!wait) return store.takeInbox(name);
-  const { promise, cancel } = store.waitForInbox(name, wait);
+  if (!wait) return peek ? store.pendingFor(name) : store.takeInbox(name);
+  const { promise, cancel } = store.waitForInbox(name, wait, { peek });
   store.setListening(name, true);
   res.on('close', () => { if (!res.writableEnded) cancel(); });
   let msgs;
