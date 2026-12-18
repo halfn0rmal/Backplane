@@ -1,4 +1,5 @@
-# Starts the hub (if not running) and every registered agent in its own window.
+# Starts the hub (if not running) and every registered agent. With Windows Terminal, each runs as a tab in
+# the window named "backplane"; without it, each gets its own window.
 param([string[]]$Only)
 $root = Split-Path $PSScriptRoot -Parent
 # Same defaults as server/config.js.
@@ -9,7 +10,12 @@ $hub = if ($env:HUB_URL) { $env:HUB_URL } else { "http://${hubHost}:$hubPort" }
 function Test-Hub { try { Invoke-RestMethod "$hub/api/health" -TimeoutSec 2 | Out-Null; $true } catch { $false } }
 
 if (-not (Test-Hub)) {
-  Start-Process powershell -WorkingDirectory $root -ArgumentList '-NoExit','-Command',"`$Host.UI.RawUI.WindowTitle='Backplane'; node server/index.js"
+  if (Get-Command wt.exe -ErrorAction SilentlyContinue) {
+    & wt.exe -w backplane new-tab --title Backplane --suppressApplicationTitle -d $root powershell -NoExit -Command 'node server/index.js'
+  } else {
+    Write-Output 'Windows Terminal (wt.exe) not found: the hub and agents start in separate windows'
+    Start-Process powershell -WorkingDirectory $root -ArgumentList '-NoExit','-Command',"`$Host.UI.RawUI.WindowTitle='Backplane'; node server/index.js"
+  }
   for ($i = 0; $i -lt 20 -and -not (Test-Hub); $i++) { Start-Sleep -Milliseconds 500 }
   if (-not (Test-Hub)) { throw "hub did not start" }
 }

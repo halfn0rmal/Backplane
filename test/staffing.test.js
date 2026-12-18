@@ -14,7 +14,9 @@ let n = 0;
 function withStub(env, fn) {
   const log = path.join(dir, `launch-${n++}.log`);
   fs.writeFileSync(log, '');
-  const launches = () => fs.readFileSync(log, 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l));
+  // Calls that open a window or tab, not taskkill.
+  const launches = () => fs.readFileSync(log, 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l))
+    .filter(l => /agent: /.test(l.command));
   return withHub({
     nodeArgs: ['-r', path.join(__dirname, 'stub-launch.js')],
     env: { STUB_LAUNCH_LOG: log, STUB_LAUNCH_FAIL: '', HUB_MAX_AGENTS: '', ...env },
@@ -74,7 +76,7 @@ test('start_agent starts an offline agent once', () => withStub({}, async (hub, 
   await addAgent(hub, 'byhand');
   await hub.api('POST', '/api/agents/byhand/status', { state: 'idle' });
   assert.match((await lead('start_agent', { name: 'byhand' })).text, /not started/);
-  assert.strictEqual(launches().filter(l => l.file === 'powershell').length, 2);
+  assert.strictEqual(launches().length, 2);
 }));
 
 test('a failed start says the agent was still created', () => withStub({ STUB_LAUNCH_FAIL: 'docs' }, async hub => {
