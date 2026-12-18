@@ -195,16 +195,17 @@ const waiters = new Set();
 function notifyWaiters() {
   for (const w of [...waiters]) w();
 }
-// Resolves with messages as soon as any arrive, or [] on timeout.
+// Resolves with messages as soon as any arrive, or [] on timeout. peek: leave them unread.
 // Call the returned cancel() if the client disconnects so no messages are consumed unseen.
-function waitForInbox(name, timeoutMs) {
+function waitForInbox(name, timeoutMs, { peek = false } = {}) {
+  const get = () => (peek ? pendingFor(name) : takeInbox(name));
   let cancel = () => {};
   const promise = new Promise(resolve => {
-    const now = takeInbox(name);
+    const now = get();
     if (now.length) return resolve(now);
     let timer;
     const check = () => {
-      const msgs = takeInbox(name);
+      const msgs = get();
       if (msgs.length) { cleanup(); resolve(msgs); }
     };
     const cleanup = () => { clearTimeout(timer); waiters.delete(check); };

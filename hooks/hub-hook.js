@@ -1,11 +1,20 @@
 #!/usr/bin/env node
 // Claude Code hook bridge between an agent session and the hub.
-// Usage: node hub-hook.js <agent> <mode> [stopBudgetSeconds]
-// Modes: session-start | prompt | post-tool | stop | session-end
-const [agent, mode, budgetArg] = process.argv.slice(2);
+// Usage: node hub-hook.js <agent> <mode> [timeoutSeconds]
+// Modes: session-start | prompt | post-tool | watch | session-end | stop (settings from before the watcher)
+//
+// watch is the board watcher: a background hook (asyncRewake) started at every turn end. It waits until the board has unread messages for this agent, then exits with code 2, which
+// wakes the idle session with them. It leaves them unread; the woken turn's prompt hook marks them
+// read, so a wake-up that never reaches the session is repeated by the next watcher.
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const [agent, mode, timeoutArg] = process.argv.slice(2);
 const HUB = process.env.HUB_URL || 'http://127.0.0.1:4100';
 const POLL_MS = 5 * 60 * 1000;
 const MAX_CONTEXT = 9000;
+// Holds the pid of the agent's current watcher. A watcher exits once the file names another.
+const LOCK = path.join(os.tmpdir(), `backplane-watcher-${agent}-${HUB.replace(/\W+/g, '_')}.pid`);
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
@@ -38,11 +47,60 @@ function fmt(msgs) {
 }
 
 const header = n => `HUB BOARD: ${n} new message(s) for ${agent}. Decide per message: act or ignore. Reply on the board only if it changes something.\n\n`;
+const shown = (m, text) => typeof text === 'string' && text.includes(`#${m.id} [${m.type}] ${m.from} ->`);
 
 async function readStdin() {
   let data = '';
   for await (const chunk of process.stdin) data += chunk;
   try { return JSON.parse(data || '{}'); } catch { return {}; }
+}
+
+const readLock = () => { try { return fs.readFileSync(LOCK, 'utf8').trim(); } catch { return ''; } };
+const retireWatcher = () => { try { fs.writeFileSync(LOCK, 'none'); } catch { /* no watcher to retire */ } };
+
+// Runs until the agent has unread messages, a newer watcher replaces it, or its hook timeout nears.
+// Near the timeout it wakes the session with a note to end the turn, so the turn end starts a new one.
+async function watch() {
+  const me = String(process.pid);
+  const retired = () => readLock() !== me;
+  // Exit code 2 wakes the session with the text.
+  const wake = text => process.stderr.write(text, () => process.exit(2));
+  fs.writeFileSync(LOCK, me);
+  fs.watchFile(LOCK, { interval: 1000 }, () => { if (retired()) process.exit(0); });
+  const deadline = Date.now() + (Number(timeoutArg) || 600) * 1000 - 60000;
+  await setStatus('idle').catch(() => {});
+  while (Date.now() < deadline) {
+    let msgs;
+    try {
+      const wait = Math.max(1000, Math.min(POLL_MS, deadline - Date.now()));
+      msgs = await api('GET', `/api/agents/${agent}/inbox?peek=1&wait=${wait}`);
+    } catch {
+      await sleep(3000); // hub down or restarting; keep waiting
+      continue;
+    }
+    if (retired()) process.exit(0);
+    if (msgs.length) return wake(header(msgs.length) + fmt(msgs));
+  }
+  if (retired()) process.exit(0);
+  wake('Board watcher restarting after its time limit. No new board messages. End your turn.\n');
+}
+
+// Stop hook of agents whose settings predate the watcher, until refresh-agents.js and a restart.
+async function legacyStop() {
+  const deadline = Date.now() + (Number(timeoutArg) || 28800) * 1000 - 60000;
+  while (Date.now() < deadline) {
+    try {
+      await setStatus('idle');
+      const msgs = await api('GET', `/api/agents/${agent}/inbox?wait=${Math.min(POLL_MS, deadline - Date.now())}`);
+      if (msgs.length) {
+        await setStatus('working').catch(() => {});
+        process.stdout.write(JSON.stringify({ decision: 'block', reason: header(msgs.length) + fmt(msgs) }));
+        return;
+      }
+    } catch {
+      await sleep(10000);
+    }
+  }
 }
 
 async function main() {
@@ -60,44 +118,31 @@ async function main() {
       break;
     }
     case 'prompt':
-      await setStatus('working');
-      break;
     case 'post-tool': {
-      await setStatus('working');
-      // Also fires for a subagent's tool calls. Messages delivered there never reach the main session.
+      // PostToolUse also fires for a subagent's tool calls. Messages delivered there never reach the main session.
       if (input.agent_id) break;
-      const msgs = await api('GET', `/api/agents/${agent}/inbox`);
+      await setStatus('working');
+      if (mode === 'prompt') retireWatcher(); // during the turn, tool calls deliver; the turn end starts a new watcher
+      // Marks everything unread as read. What the prompt already shows (a watcher's wake-up) is not repeated.
+      const msgs = (await api('GET', `/api/agents/${agent}/inbox`)).filter(m => !shown(m, input.prompt));
       if (msgs.length) {
         process.stdout.write(JSON.stringify({
-          hookSpecificOutput: { hookEventName: 'PostToolUse', additionalContext: header(msgs.length) + fmt(msgs) },
+          hookSpecificOutput: {
+            hookEventName: mode === 'prompt' ? 'UserPromptSubmit' : 'PostToolUse',
+            additionalContext: header(msgs.length) + fmt(msgs),
+          },
         }));
       }
       break;
     }
-    case 'stop': {
-      // Wait (zero tokens) until a message for this agent arrives, then wake the agent with it.
-      const budgetMs = (Number(budgetArg) || 28800) * 1000 - 60000;
-      const deadline = Date.now() + budgetMs;
-      let marked = false;
-      while (Date.now() < deadline) {
-        try {
-          if (!marked) { await setStatus('idle'); marked = true; } else { await setStatus(null); }
-          const wait = Math.min(POLL_MS, deadline - Date.now());
-          if (wait <= 0) break;
-          const msgs = await api('GET', `/api/agents/${agent}/inbox?wait=${wait}`);
-          if (msgs.length) {
-            await setStatus('working').catch(() => {});
-            process.stdout.write(JSON.stringify({ decision: 'block', reason: header(msgs.length) + fmt(msgs) }));
-            return;
-          }
-        } catch {
-          await sleep(10000); // hub down or restarting; keep waiting
-        }
-      }
-      // Budget used up: let the session go idle. A human prompt in the window resumes it.
+    case 'watch':
+      await watch();
       break;
-    }
+    case 'stop':
+      await legacyStop();
+      break;
     case 'session-end':
+      retireWatcher();
       await setStatus('offline');
       break;
     default:
