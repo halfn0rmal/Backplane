@@ -8,7 +8,8 @@
     "start": "node server/index.js",
     "seed": "node scripts/seed.js",
     "test": "node --test",
-    "team": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/start-team.ps1"
+    "team": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/start-team.ps1",
+    "team:linux": "node scripts/start-team-linux.js"
   },
   "engines": {
     "node": ">=18"

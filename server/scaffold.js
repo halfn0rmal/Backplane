@@ -55,12 +55,19 @@ function writeAgentFiles(a) {
   fs.writeFileSync(path.join(a.folder, 'AGENTS.md'), agentsMd);
   fs.writeFileSync(path.join(a.folder, 'CLAUDE.md'), '@AGENTS.md\n');
   fs.writeFileSync(path.join(a.folder, '.mcp.json'), render(read('mcp.json'), vars));
+  fs.writeFileSync(path.join(a.folder, '.claude', 'settings.json'), JSON.stringify(agentSettings(a, vars), null, 2));
+}
+
+function agentSettings(a, vars, platform = process.platform) {
   const settings = JSON.parse(render(read('settings.json'), vars));
+  if (platform !== 'win32') {
+    settings.permissions.allow = settings.permissions.allow.filter(p => !p.startsWith('PowerShell('));
+  }
   if (a.role === 'lead') {
     // Lead coordinates; it does not edit code.
     settings.permissions.deny = [...(settings.permissions.deny || []), 'Edit', 'Write', 'NotebookEdit'];
   }
-  fs.writeFileSync(path.join(a.folder, '.claude', 'settings.json'), JSON.stringify(settings, null, 2));
+  return settings;
 }
 
 /**
@@ -119,4 +126,4 @@ function createAgent(o) {
   return store.getAgent(name);
 }
 
-module.exports = { createAgent, writeAgentFiles };
+module.exports = { createAgent, writeAgentFiles, agentSettings };

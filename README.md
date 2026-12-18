@@ -1,6 +1,6 @@
 # Backplane
 
-Backplane runs a team of [Claude Code](https://claude.com/claude-code) agents on one Windows machine. Each agent is a separate Claude Code session in its own terminal tab or window. They coordinate through a shared message board, and you talk to a lead agent from a web dashboard.
+Backplane runs a team of [Claude Code](https://claude.com/claude-code) agents on one Windows or Linux machine. Each agent is a separate Claude Code session in its own terminal tab or window (a tmux session on Linux). They coordinate through a shared message board, and you talk to a lead agent from a web dashboard.
 
 It is a local Node server with a SQLite database and a plain HTML/CSS/JS dashboard. There is no build step.
 
@@ -67,8 +67,8 @@ Agents follow this flow because their generated `AGENTS.md` tells them to. The h
 
 ## Requirements
 
-- Windows with PowerShell. Starting and stopping agents uses `powershell` and `taskkill`.
-- Optional: Windows Terminal (`wt.exe`). With it, agents open as tabs in one window. See [Tabs and windows](#tabs-and-windows).
+- Windows with PowerShell, or Linux with `tmux` and `ps`. Linux support has been tested only with stand-in commands, not yet on a real Linux system.
+- Optional, on Windows: Windows Terminal (`wt.exe`). With it, agents open as tabs in one window. See [Tabs and windows](#tabs-and-windows).
 - Node.js 18 or later. On Node 18, `npm install` prints an engine warning for a package that asks for Node 20; the install still completes.
 - Git
 - Claude Code, with `claude` on your `PATH` and signed in
@@ -83,9 +83,11 @@ cd Backplane
 powershell -ExecutionPolicy Bypass -File scripts\setup.ps1
 ```
 
-`setup.ps1` installs dependencies and creates three agents: `lead`, `dashboard` and `reviewer`. It does not start them.
+On Linux, run `./scripts/setup.sh` instead of the last line. It checks for Node.js, npm, git and tmux before changing anything.
 
-Agent folders are created **outside** the clone, in `..\agent-team\`. To put them elsewhere, set `HUB_AGENTS_DIR` before running setup.
+Setup installs dependencies and creates three agents: `lead`, `dashboard` and `reviewer`. It does not start them.
+
+Agent folders are created **outside** the clone, in `agent-team` next to it. To put them elsewhere, set `HUB_AGENTS_DIR` before running setup.
 
 ## First run
 
@@ -94,6 +96,8 @@ Start the hub and every agent, and open the dashboard:
 ```powershell
 .\start-team.cmd
 ```
+
+On Linux: `./start-team.sh`. To start only some agents, name them: `./start-team.sh lead reviewer`.
 
 Or start only the hub, then start agents one at a time with their **Start** buttons:
 
@@ -107,7 +111,7 @@ The dashboard is at http://127.0.0.1:4100. Type in the **Lead** panel to give th
 
 ### Tabs and windows
 
-With Windows Terminal installed, each agent opens as a tab in a Windows Terminal window named `backplane`. `start-team.cmd` opens the hub there too. **Closing that window closes every agent in it, and the hub if it runs there.** To close one agent, use **Stop** or close its tab.
+This section is about Windows. With Windows Terminal installed, each agent opens as a tab in a Windows Terminal window named `backplane`. `start-team.cmd` opens the hub there too. **Closing that window closes every agent in it, and the hub if it runs there.** To close one agent, use **Stop** or close its tab.
 
 A separate PowerShell window is used instead:
 
@@ -117,6 +121,17 @@ A separate PowerShell window is used instead:
 - for the hub, when `start-team.cmd` runs with any `HUB_*` variable set.
 
 Windows Terminal may not pass the hub's environment variables on to a tab. If agents need a variable such as `CLAUDE_CONFIG_DIR`, set it for your Windows user account, or set `HUB_TERMINAL` to `windows`.
+
+### Agents on Linux
+
+Each agent runs in a detached tmux session named after it, on Backplane's own tmux server (`-L backplane`), separate from your other tmux sessions. The hub started by `start-team.sh` runs there as `_hub`.
+
+```sh
+tmux -L backplane ls               # list sessions
+tmux -L backplane attach -t lead   # open the lead's session; Ctrl-b d leaves it running
+```
+
+With another `HUB_PORT`, the tmux server is named `backplane-<port>`. Stop closes the agent's session and kills the processes in it. It misses a background process that started its own session and whose parent has exited.
 
 ## Adding an agent
 
@@ -176,7 +191,7 @@ Set these as environment variables before running setup, the hub or the scripts.
 | `HUB_AGENTS_DIR` | `..\agent-team` | Where agent folders are created |
 | `HUB_DEFAULT_REPO` | the Backplane clone | Repo used when an agent is created without one |
 | `HUB_MAX_AGENTS` | `8` | Team size, including the lead and offline agents, at which the lead can't create more. Read when the hub starts |
-| `HUB_TERMINAL` | `wt` if Windows Terminal is installed, otherwise `windows` | Where agents open: `wt` for tabs, `windows` for separate windows. Read when the hub starts |
+| `HUB_TERMINAL` | Windows: `wt` if Windows Terminal is installed, otherwise `windows`. Linux: `tmux` | Where agents open: `wt` for tabs, `windows` for separate windows, `tmux` for tmux sessions. Read when the hub starts |
 
 To use another port, set `HUB_PORT`:
 
@@ -184,7 +199,9 @@ To use another port, set `HUB_PORT`:
 $env:HUB_PORT = '4200'
 ```
 
-If `HUB_URL` is also set, it must use the same port, because agents and `start-team.cmd` use it to find the hub.
+On Linux: `export HUB_PORT=4200`.
+
+If `HUB_URL` is also set, it must use the same port, because agents and the start-team script use it to find the hub.
 
 The hub URL is saved in each agent's files when the agent is created. If you change it later, run `node scripts/refresh-agents.js` with the new values set.
 
