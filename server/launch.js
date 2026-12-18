@@ -53,7 +53,9 @@ async function startTab(agent) {
 async function start(agent) {
   if (alive(agent.pid)) return { ok: true, pid: agent.pid, note: 'already running' };
   if (!fs.existsSync(agent.folder)) throw new Error(`folder missing: ${agent.folder}`);
-  const pid = getTerminal() === 'wt' ? await startTab(agent) : startWindow(agent);
+  const useTab = getTerminal() === 'wt' && tab.canTab(agent.folder);
+  if (getTerminal() === 'wt' && !useTab) console.log(`${agent.name}: folder has a character that breaks a tab start, using a separate window: ${agent.folder}`);
+  const pid = useTab ? await startTab(agent) : startWindow(agent);
   store.updateAgent(agent.name, { pid, state: 'idle', last_seen: Date.now() });
   return { ok: true, pid };
 }

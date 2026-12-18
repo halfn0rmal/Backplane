@@ -5,7 +5,7 @@ const assert = require('node:assert');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { spawn } = require('child_process');
+const { spawn, execFileSync } = require('child_process');
 const tab = require('../server/tab');
 const { withHub, addAgent } = require('./helper');
 
@@ -15,16 +15,17 @@ const rm = dir => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5 }
 // Spaces, a single quote, $, brackets and a backtick: each breaks a naive PowerShell quote or -Path.
 const AWKWARD = "agent dir 'quoted' $HOME [x] `n";
 
-test('wt gets the exact argument list: short, one argument per token, no -EncodedCommand', () => {
+test('wt gets the .cmd path as the whole tab command, with no arguments after it', () => {
   const folder = 'C:\\agents\\my docs';
   assert.deepStrictEqual(tab.tabArgs({ name: 'docs', folder }), [
     '-w', 'backplane', 'new-tab', '--title', 'docs', '--suppressApplicationTitle', '-d', folder,
-    'powershell', '-NoExit', '-ExecutionPolicy', 'Bypass', '-File', path.join(folder, '.backplane-start.ps1'),
+    path.join(folder, '.backplane-start.cmd'),
   ]);
 });
 
-test("a folder containing ';' is refused, since wt splits its command line there", () => {
-  assert.throws(() => tab.tabArgs({ name: 'docs', folder: 'C:\\a;b' }), /command separator/);
+test('canTab refuses folders that wt or cmd would break', () => {
+  for (const c of ';%&^(),=') assert.strictEqual(tab.canTab(`C:\\a${c}b`), false, c);
+  for (const f of ['C:\\agents\\my docs', "C:\\it's [x] $y!"]) assert.strictEqual(tab.canTab(f), true, f);
 });
 
 test('the start script quotes paths with spaces and quotes', () => {
@@ -66,6 +67,38 @@ test('the start script runs in PowerShell from an awkward path: cd, token, pid f
   } finally { rm(root); }
 });
 
+test('the .cmd runs the start script from an awkward path, and exits with 0 when Stop kills the shell', async () => {
+  const root = tmpDir();
+  let child;
+  try {
+    const folder = path.join(root, AWKWARD);
+    const bin = path.join(root, 'bin');
+    fs.mkdirSync(folder);
+    fs.mkdirSync(bin);
+    const out = path.join(root, 'claude-out.txt');
+    fs.writeFileSync(path.join(bin, 'claude.ps1'), "'ran' | Set-Content -LiteralPath $env:FAKE_CLAUDE_OUT\r\n");
+    tab.writeStartScript({ name: 'docs', folder, token: 't', prompt: 'p' });
+    // stdin stays open: PowerShell with -NoExit ends at end of input.
+    child = spawn('cmd.exe', ['/d', '/c', `"${tab.cmdPath(folder)}"`], {
+      windowsHide: true, windowsVerbatimArguments: true, stdio: ['pipe', 'ignore', 'ignore'],
+      env: { ...process.env, PATH: `${bin};${process.env.PATH}`, FAKE_CLAUDE_OUT: out },
+    });
+    const exited = new Promise(resolve => child.on('exit', resolve));
+    const pid = await tab.waitForPid(folder);
+    assert.notStrictEqual(pid, child.pid); // PowerShell's pid, not cmd's
+    for (let i = 0; i < 100 && !fs.existsSync(out); i++) await new Promise(r => setTimeout(r, 100));
+    assert.ok(fs.existsSync(out), 'claude did not run');
+    assert.strictEqual(child.exitCode, null);
+    execFileSync('taskkill', ['/PID', String(pid), '/T', '/F'], { stdio: 'pipe' });
+    assert.strictEqual(await exited, 0);
+  } finally {
+    if (child && child.exitCode === null) {
+      try { execFileSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], { stdio: 'pipe' }); } catch { /* already gone */ }
+    }
+    rm(root);
+  }
+});
+
 test('waitForPid reads the pid once the file appears', async () => {
   const dir = tmpDir();
   try {
@@ -94,14 +127,14 @@ test('writeStartScript removes a pid file left by an earlier start', async () =>
   } finally { rm(dir); }
 });
 
-function withTerminal(terminal, fn) {
+function withTerminal(terminal, fn, agentsDir) {
   const dir = tmpDir();
   const log = path.join(dir, 'launch.log');
   fs.writeFileSync(log, '');
   const calls = () => fs.readFileSync(log, 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l));
   return withHub({
     nodeArgs: ['-r', path.join(__dirname, 'stub-launch.js')],
-    env: { STUB_LAUNCH_LOG: log, STUB_LAUNCH_FAIL: '', HUB_TERMINAL: terminal },
+    env: { STUB_LAUNCH_LOG: log, STUB_LAUNCH_FAIL: '', HUB_TERMINAL: terminal, ...(agentsDir && { HUB_AGENTS_DIR: path.join(dir, agentsDir) }) },
   }, hub => fn(hub, calls)).finally(() => rm(dir));
 }
 
@@ -121,6 +154,13 @@ test('with Windows Terminal, Start runs the start script in a tab, takes the pid
     assert.deepStrictEqual([kill.file, kill.command], ['taskkill', `/PID ${r.pid} /T /F`]);
     assert.strictEqual((await hub.api('GET', '/api/agents/docs')).state, 'offline');
   }));
+
+test('with Windows Terminal, an agent folder that breaks a tab start gets a separate window', () =>
+  withTerminal('wt', async (hub, calls) => {
+    await addAgent(hub, 'docs');
+    await hub.api('POST', '/api/agents/docs/start');
+    assert.deepStrictEqual(calls().map(c => c.file), ['powershell']);
+  }, 'a&b'));
 
 test('without Windows Terminal, Start opens a separate window as before', () =>
   withTerminal('windows', async (hub, calls) => {

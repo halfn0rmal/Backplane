@@ -12,7 +12,7 @@ const real = childProcess.execFileSync;
 childProcess.execFileSync = (file, args, options) => {
   if (!['powershell', 'taskkill', 'wt.exe'].includes(file)) return real(file, args, options);
   let command = args.join(' ');
-  const script = file === 'wt.exe' ? args[args.indexOf('-File') + 1] : null;
+  const script = file === 'wt.exe' ? tab.scriptPath(path.dirname(args[args.length - 1])) : null;
   if (script) command += '\n' + fs.readFileSync(script, 'utf8');
   fs.appendFileSync(process.env.STUB_LAUNCH_LOG, JSON.stringify({ file, args, command }) + '\n');
   const fail = process.env.STUB_LAUNCH_FAIL;

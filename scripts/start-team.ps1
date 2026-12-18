@@ -10,10 +10,11 @@ $hub = if ($env:HUB_URL) { $env:HUB_URL } else { "http://${hubHost}:$hubPort" }
 function Test-Hub { try { Invoke-RestMethod "$hub/api/health" -TimeoutSec 2 | Out-Null; $true } catch { $false } }
 
 if (-not (Test-Hub)) {
-  if (Get-Command wt.exe -ErrorAction SilentlyContinue) {
-    & wt.exe -w backplane new-tab --title Backplane --suppressApplicationTitle -d $root powershell -NoExit -Command 'node server/index.js'
+  # A tab gets a single .cmd without arguments, and not from a path with these characters: see server/tab.js.
+  if ((Get-Command wt.exe -ErrorAction SilentlyContinue) -and $root -notmatch '[;%&^(),=]') {
+    & wt.exe -w backplane new-tab --title Backplane --suppressApplicationTitle -d $root "$root\scripts\hub-tab.cmd"
   } else {
-    Write-Output 'Windows Terminal (wt.exe) not found: the hub and agents start in separate windows'
+    Write-Output 'No Windows Terminal (wt.exe), or a folder name it cannot take: the hub starts in a separate window'
     Start-Process powershell -WorkingDirectory $root -ArgumentList '-NoExit','-Command',"`$Host.UI.RawUI.WindowTitle='Backplane'; node server/index.js"
   }
   for ($i = 0; $i -lt 20 -and -not (Test-Hub); $i++) { Start-Sleep -Milliseconds 500 }
