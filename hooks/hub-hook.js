@@ -47,7 +47,7 @@ async function readStdin() {
 
 async function main() {
   if (!agent || !mode) { console.error('usage: hub-hook.js <agent> <mode>'); process.exit(0); }
-  await readStdin();
+  const input = await readStdin();
 
   switch (mode) {
     case 'session-start': {
@@ -64,6 +64,8 @@ async function main() {
       break;
     case 'post-tool': {
       await setStatus('working');
+      // Also fires for a subagent's tool calls. Messages delivered there never reach the main session.
+      if (input.agent_id) break;
       const msgs = await api('GET', `/api/agents/${agent}/inbox`);
       if (msgs.length) {
         process.stdout.write(JSON.stringify({
