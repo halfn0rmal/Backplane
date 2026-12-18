@@ -1,7 +1,8 @@
 // Preloaded into a test hub (node -r) so that starting or stopping an agent never opens or kills a window
 // or tab, and never calls wt.exe.
 // Records each call in STUB_LAUNCH_LOG, one JSON line per call. A wt.exe call is logged with the start
-// script it would run appended, and the stub writes the pid file that script would write.
+// script it would run appended, and the stub then claims the pid file as that script would, after
+// STUB_LAUNCH_PID_DELAY ms.
 // STUB_LAUNCH_FAIL names an agent that fails to start.
 const fs = require('fs');
 const path = require('path');
@@ -18,7 +19,10 @@ childProcess.execFileSync = (file, args, options) => {
   const fail = process.env.STUB_LAUNCH_FAIL;
   if (fail && command.includes(`agent: ${fail}'`)) throw new Error('stub launch failure');
   if (script) {
-    fs.writeFileSync(tab.pidPath(path.dirname(script)), String(process.pid)); // a live pid
+    const file = tab.pidPath(path.dirname(script));
+    const claim = () => { if (fs.existsSync(file)) fs.writeFileSync(file, String(process.pid)); }; // a live pid
+    const delay = Number(process.env.STUB_LAUNCH_PID_DELAY || 0);
+    if (delay) setTimeout(claim, delay); else claim();
     return '';
   }
   return `${process.pid}\n`; // a live pid, so the hub treats the agent as running

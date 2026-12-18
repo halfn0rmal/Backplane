@@ -3,12 +3,12 @@
 Blackboard-based manager for a team of Claude Code CLI agents. Node 18, Express, better-sqlite3, plain HTML/JS dashboard (no build).
 
 ## Layout
-- `server/` — hub: `index.js` (routes), `db.js` (SQLite schema + board/blocker/inbox logic), `sse.js` (live events), `scaffold.js` (create agent folder + worktree), `launch.js` (spawn/stop PowerShell windows), `config.js`.
+- `server/` — hub: `index.js` (routes), `db.js` (SQLite schema + board/blocker/inbox logic), `sse.js` (live events), `scaffold.js` (create agent folder + worktree), `launch.js` (start/stop agents in Windows Terminal tabs or PowerShell windows), `tab.js` (tab start script and pid file), `config.js`.
 - `mcp/board-mcp.js` — MCP stdio server agents load (`mcp__board__*` tools). Identity from `HUB_AGENT`.
 - `hooks/hub-hook.js` — Claude Code hooks for each agent: status + message delivery. `watch` mode (background `Stop` hook, `asyncRewake`) long-polls the inbox with `?peek=1&wait=ms` and wakes the idle agent by exiting 2; the woken turn's `prompt` hook marks the messages read.
 - `templates/` — `protocol.md` (shared rules) + `roles/<role>.md` → generated `AGENTS.md`; `settings.json`, `mcp.json` → agent `.claude/settings.json`, `.mcp.json`. `{{VAR}}` placeholders rendered by `scaffold.js`.
 - `public/` — dashboard.
-- `scripts/` — `setup.ps1`, `seed.js` (initial team), `start-team.ps1`, `refresh-agents.js` (re-render existing agents' files after changing `templates/`).
+- `scripts/` — `setup.ps1`, `seed.js` (initial team), `start-team.ps1`, `hub-tab.cmd` (runs the hub in a tab), `refresh-agents.js` (re-render existing agents' files after changing `templates/`).
 
 ## Runtime
 - Start everything: `start-team.cmd` or `npm run team` (bypasses execution policy for that run only). Hub alone: `npm start` → http://127.0.0.1:4100. Data in `data/hub.db` (gitignored).
@@ -29,6 +29,6 @@ Hooks and board-mcp depend on: `POST /api/agents/:name/status`, `GET /api/agents
 - Who may change a task is checked in `board-mcp.js`, not in the API.
 
 ## Testing
-`npm test` runs every file in `test/`, each against its own temporary hub. Tests that start agents preload `test/stub-launch.js`, so no window opens.
+`npm test` runs every file in `test/`, each against its own temporary hub. Tests that start agents preload `test/stub-launch.js`, so no window or tab opens.
 
 Run a throwaway hub: `$env:HUB_PORT=4199; $env:HUB_DATA_DIR="$PWD/.testdata"; $env:HUB_AGENTS_DIR="$PWD/.testagents"; node server/index.js`.

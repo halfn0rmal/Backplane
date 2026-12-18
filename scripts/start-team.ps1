@@ -1,5 +1,7 @@
 # Starts the hub (if not running) and every registered agent. With Windows Terminal, each runs as a tab in
 # the window named "backplane"; without it, each gets its own window.
+# The hub gets its own window too when a HUB_* variable is set: Windows Terminal may not pass this shell's
+# environment on to a tab, and the hub would then start with the defaults.
 param([string[]]$Only)
 $root = Split-Path $PSScriptRoot -Parent
 # Same defaults as server/config.js.
@@ -11,10 +13,10 @@ function Test-Hub { try { Invoke-RestMethod "$hub/api/health" -TimeoutSec 2 | Ou
 
 if (-not (Test-Hub)) {
   # A tab gets a single .cmd without arguments, and not from a path with these characters: see server/tab.js.
-  if ((Get-Command wt.exe -ErrorAction SilentlyContinue) -and $root -notmatch '[;%&^(),=]') {
+  if ((Get-Command wt.exe -ErrorAction SilentlyContinue) -and $root -notmatch '[;%&^(),=]' -and -not (Test-Path Env:HUB_*)) {
     & wt.exe -w backplane new-tab --title Backplane --suppressApplicationTitle -d $root "$root\scripts\hub-tab.cmd"
   } else {
-    Write-Output 'No Windows Terminal (wt.exe), or a folder name it cannot take: the hub starts in a separate window'
+    Write-Output 'The hub starts in a separate window: no Windows Terminal (wt.exe), a folder name it cannot take, or a HUB_* variable is set'
     Start-Process powershell -WorkingDirectory $root -ArgumentList '-NoExit','-Command',"`$Host.UI.RawUI.WindowTitle='Backplane'; node server/index.js"
   }
   for ($i = 0; $i -lt 20 -and -not (Test-Hub); $i++) { Start-Sleep -Milliseconds 500 }

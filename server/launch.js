@@ -1,7 +1,6 @@
 // Starts/stops agents: a PowerShell running `claude`, as a tab in one Windows Terminal window, or in
 // its own window when Windows Terminal is missing.
 const { execFileSync } = require('child_process');
-const crypto = require('crypto');
 const fs = require('fs');
 const store = require('./db');
 const tab = require('./tab');
@@ -42,26 +41,47 @@ function startWindow(agent) {
 
 // wt returns before the tab's shell exists. The tab runs a start script that writes its own pid to a
 // file in the agent folder; see tab.js.
-async function startTab(agent) {
-  const opts = { name: agent.name, folder: agent.folder, token: crypto.randomBytes(8).toString('hex'), prompt: STARTUP_PROMPT };
-  const args = tab.tabArgs(opts);
-  tab.writeStartScript(opts);
-  execFileSync('wt.exe', args, { stdio: 'pipe' });
-  return tab.waitForPid(agent.folder);
+async function startTab(agent, signal) {
+  tab.writeStartScript({ name: agent.name, folder: agent.folder, prompt: STARTUP_PROMPT });
+  try { execFileSync('wt.exe', tab.tabArgs(agent), { stdio: 'pipe' }); } catch (e) {
+    await tab.cancelStart(agent.folder);
+    throw e;
+  }
+  return tab.waitForPid(agent.folder, { signal });
 }
 
+// Starts in progress, by agent name. The hub answers other requests while a tab starts, so a second start
+// joins the first one, and stop cancels it.
+const starting = new Map();
+
 async function start(agent) {
+  const current = starting.get(agent.name);
+  if (current) return { ...await current.promise, note: 'already running' };
+  const abort = new AbortController();
+  const promise = launchAgent(agent, abort.signal);
+  starting.set(agent.name, { promise, abort });
+  try { return await promise; } finally { starting.delete(agent.name); }
+}
+
+async function launchAgent(agent, signal) {
   if (alive(agent.pid)) return { ok: true, pid: agent.pid, note: 'already running' };
   if (!fs.existsSync(agent.folder)) throw new Error(`folder missing: ${agent.folder}`);
   const useTab = getTerminal() === 'wt' && tab.canTab(agent.folder);
   if (getTerminal() === 'wt' && !useTab) console.log(`${agent.name}: folder has a character that breaks a tab start, using a separate window: ${agent.folder}`);
-  const pid = useTab ? await startTab(agent) : startWindow(agent);
+  const pid = useTab ? await startTab(agent, signal) : startWindow(agent);
   store.updateAgent(agent.name, { pid, state: 'idle', last_seen: Date.now() });
   return { ok: true, pid };
 }
 
 // Kills the agent's shell and everything under it. In Windows Terminal that closes only its tab.
-function stop(agent) {
+async function stop({ name }) {
+  const current = starting.get(name);
+  if (current) {
+    current.abort.abort();
+    await current.promise.catch(() => {}); // it may still have got a pid, which is then in the database
+  }
+  const agent = store.getAgent(name);
+  if (!agent) return { ok: true }; // removed meanwhile
   if (alive(agent.pid)) {
     try { execFileSync('taskkill', ['/PID', String(agent.pid), '/T', '/F'], { stdio: 'pipe' }); } catch { /* already gone */ }
   }
