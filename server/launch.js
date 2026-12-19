@@ -64,9 +64,7 @@ function startTmux(agent) {
     return { ok: true, pid: running, note: 'already running', attach };
   }
   if (!fs.existsSync(agent.folder)) throw new Error(`folder missing: ${agent.folder}`);
-  const pid = tmux.startSession({
-    name: agent.name, folder: agent.folder, script: 'claude "$1"', args: [STARTUP_PROMPT], env: { PATH: process.env.PATH },
-  });
+  const pid = tmux.startAgent({ name: agent.name, folder: agent.folder, prompt: STARTUP_PROMPT });
   store.updateAgent(agent.name, { pid, state: 'idle', last_seen: Date.now() });
   return { ok: true, pid, attach };
 }
@@ -106,8 +104,11 @@ async function stop({ name }) {
   }
   const agent = store.getAgent(name);
   if (!agent) return { ok: true }; // removed meanwhile
-  if (USE_TMUX) tmux.killSession(name);
-  else if (alive(agent.pid)) {
+  if (USE_TMUX) {
+    try { tmux.killSession(name); } catch (e) {
+      throw new Error(`${name} not stopped, its session may still be running: ${e.message}`);
+    }
+  } else if (alive(agent.pid)) {
     try { execFileSync('taskkill', ['/PID', String(agent.pid), '/T', '/F'], { stdio: 'pipe' }); } catch { /* already gone */ }
   }
   store.updateAgent(agent.name, { pid: null, state: 'offline' });
@@ -117,16 +118,24 @@ async function stop({ name }) {
 // Mark agents whose shell has gone (window, tab or tmux session closed) as offline. Agents started by hand
 // have no pid; their state comes from hooks only.
 function reconcile() {
+  if (USE_TMUX) return reconcileTmux();
   for (const a of store.listAgents()) {
-    if (!a.pid) continue;
-    let running;
-    try {
-      running = USE_TMUX ? tmux.sessionPids(a.name).length > 0 : alive(a.pid);
-    } catch (e) {
-      console.error(`could not check ${a.name}: ${e.message}`);
-      continue;
+    if (a.pid && !alive(a.pid)) store.updateAgent(a.name, { pid: null, state: 'offline' });
+  }
+}
+
+async function reconcileTmux() {
+  const before = store.listAgents().filter(a => a.pid);
+  if (!before.length) return;
+  try {
+    const open = new Set(await tmux.sessionNames());
+    for (const { name, pid } of before) {
+      const now = store.getAgent(name);
+      // A different pid: started or stopped while tmux was answering.
+      if (now && now.pid === pid && !open.has(name)) store.updateAgent(name, { pid: null, state: 'offline' });
     }
-    if (!running) store.updateAgent(a.name, { pid: null, state: 'offline' });
+  } catch (e) {
+    console.error(`could not check the agents' sessions: ${e.message}`);
   }
 }
 

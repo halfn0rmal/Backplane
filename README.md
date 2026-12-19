@@ -133,6 +133,8 @@ tmux -L backplane attach -t lead   # open the lead's session; Ctrl-b d leaves it
 
 With another `HUB_PORT`, the tmux server is named `backplane-<port>`. Stop closes the agent's session and kills the processes in it. It misses a background process that started its own session and whose parent has exited.
 
+If tmux doesn't answer within 5 seconds, Start and Stop return an error. After a failed Stop the agent may still be running, so its state stays as it was; try again.
+
 ## Adding an agent
 
 The lead adds agents itself when no existing one fits the work. It must give each a domain and constraints, which go into the agent's `AGENTS.md`. It is refused once the team has `HUB_MAX_AGENTS` agents, counting offline ones. Adding one yourself is not limited.
@@ -238,7 +240,7 @@ CLAUDE.md               imports AGENTS.md
 .mcp.json               board MCP server config
 .claude/settings.json   hooks and permissions
 workspace/              git worktree (if it has one)
-.backplane-*            start script and pid file (after a start in a tab)
+.backplane-*            start and pid files (after a start in a tab or tmux session)
 ```
 
 ## Development

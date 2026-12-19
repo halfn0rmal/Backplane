@@ -24,6 +24,7 @@ function withTmux(env, fn) {
     calls: () => fs.readFileSync(log, 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l)),
     sessions: () => { try { return JSON.parse(fs.readFileSync(log + '.tmux', 'utf8')); } catch { return {}; } },
     setSessions: s => fs.writeFileSync(log + '.tmux', JSON.stringify(s)),
+    hang: what => fs.writeFileSync(log + '.hang', what),
     stubEnv,
   };
   return withHub({ nodeArgs: ['-r', STUB], env: stubEnv }, hub => fn(hub, ctx)).finally(() => rm(dir));
@@ -113,6 +114,68 @@ for (const [what, method, route] of [['Stop', 'POST', '/api/agents/docs/stop'], 
     else assert.deepStrictEqual([left.json.state, left.json.pid], ['offline', null]);
   }));
 }
+
+const TIMED_OUT = /tmux did not answer within 5 s/;
+
+test('a tmux that hangs in Start: error, agent offline, start withdrawn; the next Start works', () => withTmux({}, async (hub, { calls, sessions, hang }) => {
+  const a = await addAgent(hub, 'docs');
+  for (const command of ['list-panes', 'new-session']) {
+    hang(command);
+    const r = await hub.request('POST', '/api/agents/docs/start');
+    assert.strictEqual(r.status, 400);
+    assert.match(r.json.error, TIMED_OUT);
+    const row = await hub.api('GET', '/api/agents/docs');
+    assert.deepStrictEqual([row.state, row.pid], ['offline', null]);
+    assert.ok(!fs.existsSync(path.join(a.folder, tmux.START_FILE)));
+  }
+  assert.ok(calls().filter(c => c.file === 'tmux').every(c => c.timeout === tmux.TIMEOUT_MS));
+  hang('');
+  assert.strictEqual((await hub.api('POST', '/api/agents/docs/start')).pid, sessions().docs);
+}));
+
+test('a Start that times out after its session came up kills that session', () => withTmux({}, async (hub, { calls, sessions, hang }) => {
+  await addAgent(hub, 'docs');
+  hang('new-session claimed');
+  const r = await hub.request('POST', '/api/agents/docs/start');
+  assert.strictEqual(r.status, 400);
+  assert.match(r.json.error, TIMED_OUT);
+  assert.strictEqual(calls().filter(c => c.file === 'kill').length, 4);
+  assert.deepStrictEqual(sessions(), {});
+  assert.strictEqual((await hub.api('GET', '/api/agents/docs')).pid, null);
+}));
+
+test('a tmux that hangs in Stop or Remove: error, and the agent keeps its state and pid', () => withTmux({}, async (hub, { calls, sessions, hang }) => {
+  await addAgent(hub, 'docs');
+  const { pid } = await hub.api('POST', '/api/agents/docs/start');
+  hang('list-panes');
+  for (const [method, route] of [['POST', '/api/agents/docs/stop'], ['DELETE', '/api/agents/docs']]) {
+    const r = await hub.request(method, route);
+    assert.strictEqual(r.status, 400);
+    assert.match(r.json.error, /^docs not stopped, its session may still be running: tmux did not answer/);
+    const row = await hub.api('GET', '/api/agents/docs');
+    assert.deepStrictEqual([row.state, row.pid], ['idle', pid]);
+  }
+  assert.ok(!calls().some(c => c.file === 'kill'));
+  // Contents known, only closing the session hangs: the processes are killed, which closes it.
+  hang('kill-session');
+  await hub.api('POST', '/api/agents/docs/stop');
+  assert.deepStrictEqual(sessions(), {});
+  assert.strictEqual((await hub.api('GET', '/api/agents/docs')).state, 'offline');
+}));
+
+test('reconcile with a tmux that hangs: one call for all agents, not blocking, nothing marked offline', () => withTmux({}, async (hub, { calls, hang, stubEnv }) => {
+  for (const n of ['docs', 'web']) { await addAgent(hub, n); await hub.api('POST', `/api/agents/${n}/start`); }
+  hang('list-sessions');
+  const before = calls().length;
+  const r = await node(['-r', STUB, '-e',
+    "setTimeout(() => console.log('timer'), 20); require('./server/launch').reconcile().then(() => console.log('done'))"],
+  { ...stubEnv, HUB_DATA_DIR: hub.dataDir });
+  assert.strictEqual(r.code, 0, r.stderr);
+  assert.match(r.stdout, /^timer\s+done/);
+  assert.match(r.stderr, TIMED_OUT);
+  assert.deepStrictEqual(calls().slice(before).map(c => c.args[2]), ['list-sessions']);
+  assert.deepStrictEqual((await hub.api('GET', '/api/agents')).map(a => a.state), ['idle', 'idle']);
+}));
 
 test('a running session the hub has no pid for is taken over, not started twice', () => withTmux({}, async (hub, { calls, setSessions }) => {
   await addAgent(hub, 'docs');
@@ -218,6 +281,26 @@ test('the session command passes the prompt whole and leaves a shell open', { sk
     const r = spawnSync('sh', ['-c', `PATH="$(cd "$0" && pwd):$PATH"; SHELL=myshell; ${script}`, bin, prompt], { encoding: 'utf8' });
     assert.strictEqual(r.status, 0, r.stderr);
     assert.deepStrictEqual(calls().map(c => c.trim()), [`claude ${prompt}`, 'myshell']);
+  } finally { rm(dir); }
+});
+
+test('the session runs claude only if it can claim the start', { skip: noSh }, () => {
+  const dir = tmpDir();
+  try {
+    const { bin, calls } = fakeBin(dir, ['claude', 'myshell']);
+    const startFile = path.join(dir, 'start me'), pidFile = path.join(dir, 'pid file');
+    const prompt = 'Don\'t stop; "quoted" $HOME';
+    const args = tmux.sessionArgs({ name: 'docs', script: tmux.AGENT_SCRIPT, args: [] });
+    const script = args[args.indexOf('-c') + 1];
+    const run = () => spawnSync('sh', ['-c', `PATH="$(cd "$0" && pwd):$PATH"; SHELL=myshell; ${script}`, bin, startFile, pidFile, prompt], { encoding: 'utf8' });
+    // Withdrawn: a session that tmux creates after the timeout.
+    assert.strictEqual(run().status, 0);
+    assert.deepStrictEqual(calls(), []);
+    fs.writeFileSync(startFile, '');
+    assert.strictEqual(run().status, 0);
+    assert.deepStrictEqual(calls().map(c => c.trim()), [`claude ${prompt}`, 'myshell']);
+    assert.match(fs.readFileSync(pidFile, 'utf8'), /^\d+\s*$/);
+    assert.ok(!fs.existsSync(startFile));
   } finally { rm(dir); }
 });
 

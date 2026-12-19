@@ -5,6 +5,8 @@
 // STUB_LAUNCH_PID_DELAY ms.
 // STUB_LAUNCH_FAIL names an agent that fails to start. STUB_NO_TMUX=1 acts as if tmux is not installed.
 // STUB_TMUX_DELAY makes new-session block for that many ms, as a slow tmux would.
+// A tmux command named in STUB_LAUNCH_LOG + '.hang' is replaced by a process that never ends, with the timeout
+// cut to 300 ms. 'new-session claimed' first lets the session come up and claim the start.
 // tmux sessions are kept as { name: pid } in STUB_LAUNCH_LOG + '.tmux', so a test can read or close them.
 const fs = require('fs');
 const path = require('path');
@@ -17,6 +19,16 @@ const FAKE_PID = 90000000; // above any real pid
 
 const readSessions = () => { try { return JSON.parse(fs.readFileSync(SESSIONS, 'utf8')); } catch { return {}; } };
 const exit1 = text => Object.assign(new Error(`Command failed: tmux\n${text}`), { status: 1 });
+
+const hanging = () => { try { return fs.readFileSync(process.env.STUB_LAUNCH_LOG + '.hang', 'utf8').split(' '); } catch { return []; } };
+const HANG = ['-e', 'setInterval(() => {}, 1000)'];
+const cut = options => ({ ...options, timeout: options.timeout && 300 });
+
+function claimStart(args, pid) {
+  const [startFile, pidFile] = args.slice(args.indexOf('backplane') + 1);
+  fs.writeFileSync(pidFile, `${pid}\n`);
+  fs.unlinkSync(startFile);
+}
 
 // Behaviour from the tmux manual; args are ['-L', socket, command, ...].
 function fakeTmux(args) {
@@ -32,6 +44,10 @@ function fakeTmux(args) {
     sessions[name] = FAKE_PID + 1000 * (Object.keys(sessions).length + 1);
     fs.writeFileSync(SESSIONS, JSON.stringify(sessions));
     return `${sessions[name]}\n`;
+  }
+  if (command === 'list-sessions') {
+    if (!Object.keys(sessions).length) throw exit1('no server running');
+    return Object.keys(sessions).join('\n') + '\n';
   }
   const name = opt('-t').replace(/^=|:$/g, '');
   if (!sessions[name]) throw exit1(`can't find session: ${name}`);
@@ -53,6 +69,10 @@ const realKill = process.kill.bind(process);
 process.kill = (pid, signal) => {
   if (pid < FAKE_PID) return realKill(pid, signal);
   log({ file: 'kill', args: [pid, signal], command: '' });
+  // tmux closes a session when its shell ends.
+  const sessions = readSessions();
+  const name = Object.keys(sessions).find(n => sessions[n] === pid);
+  if (name) { delete sessions[name]; fs.writeFileSync(SESSIONS, JSON.stringify(sessions)); }
   return true;
 };
 
@@ -63,10 +83,15 @@ childProcess.execFileSync = (file, args, options) => {
   const script = file === 'wt.exe' ? tab.scriptPath(path.dirname(args[args.length - 1])) : null;
   if (script) command += '\n' + fs.readFileSync(script, 'utf8');
   if (file === 'tmux' && args[2] === 'new-session') command = `agent: ${args[args.indexOf('-s') + 1]}'\n${command}`;
-  log({ file, args, command, cwd: options && options.cwd });
+  log({ file, args, command, cwd: options && options.cwd, timeout: options && options.timeout });
   const fail = process.env.STUB_LAUNCH_FAIL;
   if (fail && command.includes(`agent: ${fail}'`)) throw new Error('stub launch failure');
-  if (file === 'tmux') return fakeTmux(args);
+  if (file === 'tmux') {
+    const [hang, claimed] = hanging();
+    if (hang !== args[2]) return fakeTmux(args);
+    if (claimed) claimStart(args, Number(fakeTmux(args)));
+    return real(process.execPath, HANG, cut(options)); // throws when the timeout ends it
+  }
   if (file === 'ps') return fakePs();
   if (script) {
     const file = tab.pidPath(path.dirname(script));
@@ -76,4 +101,14 @@ childProcess.execFileSync = (file, args, options) => {
     return '';
   }
   return `${process.pid}\n`; // a live pid, so the hub treats the agent as running
+};
+
+const realAsync = childProcess.execFile;
+childProcess.execFile = (file, args, options, done) => {
+  if (file !== 'tmux') return realAsync(file, args, options, done);
+  log({ file, args, command: args.join(' '), timeout: options.timeout });
+  if (hanging()[0] === args[2]) return realAsync(process.execPath, HANG, cut(options), done);
+  let out;
+  try { out = fakeTmux(args); } catch (e) { return setImmediate(done, Object.assign(e, { code: e.code || e.status }), '', ''); }
+  setImmediate(done, null, out, '');
 };
