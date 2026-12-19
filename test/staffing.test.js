@@ -14,7 +14,9 @@ let n = 0;
 function withStub(env, fn) {
   const log = path.join(dir, `launch-${n++}.log`);
   fs.writeFileSync(log, '');
-  const launches = () => fs.readFileSync(log, 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l));
+  // Calls that open a window or tab, not taskkill.
+  const launches = () => fs.readFileSync(log, 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l))
+    .filter(l => /agent: /.test(l.command));
   return withHub({
     nodeArgs: ['-r', path.join(__dirname, 'stub-launch.js')],
     env: { STUB_LAUNCH_LOG: log, STUB_LAUNCH_FAIL: '', HUB_MAX_AGENTS: '', ...env },
@@ -74,8 +76,21 @@ test('start_agent starts an offline agent once', () => withStub({}, async (hub, 
   await addAgent(hub, 'byhand');
   await hub.api('POST', '/api/agents/byhand/status', { state: 'idle' });
   assert.match((await lead('start_agent', { name: 'byhand' })).text, /not started/);
-  assert.strictEqual(launches().filter(l => l.file === 'powershell').length, 2);
+  assert.strictEqual(launches().length, 2);
 }));
+
+test('start_agent during a start reports success, not an old open window', () =>
+  withStub({ HUB_TERMINAL: 'wt', STUB_LAUNCH_PID_DELAY: '3000' }, async (hub, launches) => {
+    for (const name of ['lead', 'docs']) await addAgent(hub, name);
+    const lead = await hub.mcp('lead');
+    const first = hub.api('POST', '/api/agents/docs/start');
+    for (let i = 0; i < 200 && !launches().length; i++) await new Promise(r => setTimeout(r, 10));
+    assert.strictEqual((await hub.api('GET', '/api/agents/docs')).state, 'offline'); // still starting
+    const r = await lead('start_agent', { name: 'docs' });
+    assert.ok(!r.error, r.text);
+    assert.strictEqual(r.text, `docs started (pid ${(await first).pid})`);
+    assert.strictEqual(launches().length, 1);
+  }));
 
 test('a failed start says the agent was still created', () => withStub({ STUB_LAUNCH_FAIL: 'docs' }, async hub => {
   await addAgent(hub, 'lead');

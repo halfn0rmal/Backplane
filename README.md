@@ -1,6 +1,6 @@
 # Backplane
 
-Backplane runs a team of [Claude Code](https://claude.com/claude-code) agents on one Windows machine. Each agent is a separate Claude Code session in its own window. They coordinate through a shared message board, and you talk to a lead agent from a web dashboard.
+Backplane runs a team of [Claude Code](https://claude.com/claude-code) agents on one Windows machine. Each agent is a separate Claude Code session in its own terminal tab or window. They coordinate through a shared message board, and you talk to a lead agent from a web dashboard.
 
 It is a local Node server with a SQLite database and a plain HTML/CSS/JS dashboard. There is no build step.
 
@@ -68,6 +68,7 @@ Agents follow this flow because their generated `AGENTS.md` tells them to. The h
 ## Requirements
 
 - Windows with PowerShell. Starting and stopping agents uses `powershell` and `taskkill`.
+- Optional: Windows Terminal (`wt.exe`). With it, agents open as tabs in one window. See [Tabs and windows](#tabs-and-windows).
 - Node.js 18 or later. On Node 18, `npm install` prints an engine warning for a package that asks for Node 20; the install still completes.
 - Git
 - Claude Code, with `claude` on your `PATH` and signed in
@@ -102,7 +103,20 @@ node server/index.js
 
 The dashboard is at http://127.0.0.1:4100. Type in the **Lead** panel to give the team work.
 
-**Stop** on an agent's card force-closes its window and everything running in it. Stopping the hub does not stop the agents.
+**Stop** on an agent's card force-closes its tab or window and everything running in it. Stopping the hub does not stop the agents.
+
+### Tabs and windows
+
+With Windows Terminal installed, each agent opens as a tab in a Windows Terminal window named `backplane`. `start-team.cmd` opens the hub there too. **Closing that window closes every agent in it, and the hub if it runs there.** To close one agent, use **Stop** or close its tab.
+
+A separate PowerShell window is used instead:
+
+- for agents and the hub, when Windows Terminal is not installed;
+- for agents, when `HUB_TERMINAL` is `windows`;
+- for an agent whose folder path contains any of `; % & ^ ( ) , =`, and for the hub if the clone's path does;
+- for the hub, when `start-team.cmd` runs with any `HUB_*` variable set.
+
+Windows Terminal may not pass the hub's environment variables on to a tab. If agents need a variable such as `CLAUDE_CONFIG_DIR`, set it for your Windows user account, or set `HUB_TERMINAL` to `windows`.
 
 ## Adding an agent
 
@@ -162,6 +176,7 @@ Set these as environment variables before running setup, the hub or the scripts.
 | `HUB_AGENTS_DIR` | `..\agent-team` | Where agent folders are created |
 | `HUB_DEFAULT_REPO` | the Backplane clone | Repo used when an agent is created without one |
 | `HUB_MAX_AGENTS` | `8` | Team size, including the lead and offline agents, at which the lead can't create more. Read when the hub starts |
+| `HUB_TERMINAL` | `wt` if Windows Terminal is installed, otherwise `windows` | Where agents open: `wt` for tabs, `windows` for separate windows. Read when the hub starts |
 
 To use another port, set `HUB_PORT`:
 
@@ -206,6 +221,7 @@ CLAUDE.md               imports AGENTS.md
 .mcp.json               board MCP server config
 .claude/settings.json   hooks and permissions
 workspace/              git worktree (if it has one)
+.backplane-*            start script and pid file (after a start in a tab)
 ```
 
 ## Development

@@ -192,7 +192,7 @@ tool('create_agent', {
 });
 
 tool('start_agent', {
-  description: 'Start an offline agent in its own window (lead only). Does nothing if it is already running.',
+  description: 'Start an offline agent in its own tab or window (lead only). Does nothing if it is already running.',
   inputSchema: { name: z.string().min(1) },
 }, async a => {
   if (AGENT !== 'lead') throw new Error('only lead starts agents; send lead a request');
