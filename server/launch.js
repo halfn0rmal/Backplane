@@ -55,6 +55,16 @@ async function startTab(agent, signal) {
   return tab.waitForPid(agent.folder, { signal });
 }
 
+// For an agent the hub has just killed. Its last hook call may still wait in the hub's queue, because killing
+// blocks the hub, and would set it back to idle. So check again once the queue has been read.
+function markKilled(name) {
+  store.updateAgent(name, { pid: null, state: 'offline' });
+  setTimeout(() => {
+    const now = store.getAgent(name);
+    if (now && !now.pid && now.state !== 'offline' && !starting.has(name)) store.updateAgent(name, { state: 'offline' });
+  }, 500).unref();
+}
+
 function startTmux(agent) {
   const attach = tmux.attachCommand(agent.name);
   const [running] = tmux.sessionPids(agent.name);
@@ -64,7 +74,11 @@ function startTmux(agent) {
     return { ok: true, pid: running, note: 'already running', attach };
   }
   if (!fs.existsSync(agent.folder)) throw new Error(`folder missing: ${agent.folder}`);
-  const pid = tmux.startAgent({ name: agent.name, folder: agent.folder, prompt: STARTUP_PROMPT });
+  let pid;
+  try { pid = tmux.startAgent({ name: agent.name, folder: agent.folder, prompt: STARTUP_PROMPT }); } catch (e) {
+    if (e.sessionKilled) markKilled(agent.name);
+    throw e;
+  }
   store.updateAgent(agent.name, { pid, state: 'idle', last_seen: Date.now() });
   return { ok: true, pid, attach };
 }
@@ -111,7 +125,7 @@ async function stop({ name }) {
   } else if (alive(agent.pid)) {
     try { execFileSync('taskkill', ['/PID', String(agent.pid), '/T', '/F'], { stdio: 'pipe' }); } catch { /* already gone */ }
   }
-  store.updateAgent(agent.name, { pid: null, state: 'offline' });
+  markKilled(agent.name);
   return { ok: true };
 }
 

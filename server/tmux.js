@@ -50,6 +50,7 @@ const startSession = ({ folder, ...opts }) => Number(tmux(sessionArgs(opts), { c
 // Starts the agent's session and returns its shell's pid. If that fails or times out, no session is left
 // running claude. A timed-out session can still appear later, so it must claim the start: it writes its pid,
 // then removes the start file, and exits if the file is gone. Removing a file succeeds only once.
+// The error has sessionKilled if claude may have run.
 function startAgent({ name, folder, prompt }) {
   const startFile = path.join(folder, START_FILE);
   const pidFile = path.join(folder, PID_FILE);
@@ -62,6 +63,7 @@ function startAgent({ name, folder, prompt }) {
       if (gone.code !== 'ENOENT') throw gone;
       const pid = Number(fs.readFileSync(pidFile, 'utf8')); // the session got there first
       if (pid > 1) killTree([pid], name);
+      e.sessionKilled = true;
     }
     throw e;
   }

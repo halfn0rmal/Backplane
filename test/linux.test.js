@@ -144,6 +144,24 @@ test('a Start that times out after its session came up kills that session', () =
   assert.strictEqual((await hub.api('GET', '/api/agents/docs')).pid, null);
 }));
 
+// The agent's last hook call can reach the hub while tmux blocks it. The hub then reads it after it has killed the agent.
+for (const [what, command, route] of [['Start', 'new-session claimed', 'start'], ['Stop', 'kill-session', 'stop']]) {
+  test(`a status the agent sent before a hanging ${what} killed it does not leave it idle`, () => withTmux({}, async (hub, { calls, hang }) => {
+    await addAgent(hub, 'docs');
+    if (what === 'Stop') await hub.api('POST', '/api/agents/docs/start');
+    hang(command);
+    const done = hub.request('POST', `/api/agents/docs/${route}`);
+    const reached = () => calls().some(c => c.args.includes(command.split(' ')[0]));
+    for (let i = 0; i < 500 && !reached(); i++) await new Promise(r => setTimeout(r, 2));
+    const late = await hub.api('POST', '/api/agents/docs/status', { state: 'idle', auto: true });
+    assert.deepStrictEqual([late.state, late.pid], ['idle', null]); // read after the kill
+    assert.strictEqual((await done).status, what === 'Start' ? 400 : 200);
+    await new Promise(r => setTimeout(r, 1000));
+    const row = await hub.api('GET', '/api/agents/docs');
+    assert.deepStrictEqual([row.state, row.pid], ['offline', null]);
+  }));
+}
+
 test('a tmux that hangs in Stop or Remove: error, and the agent keeps its state and pid', () => withTmux({}, async (hub, { calls, sessions, hang }) => {
   await addAgent(hub, 'docs');
   const { pid } = await hub.api('POST', '/api/agents/docs/start');
