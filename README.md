@@ -67,7 +67,7 @@ Agents follow this flow because their generated `AGENTS.md` tells them to. The h
 
 ## Requirements
 
-- Windows with PowerShell, or Linux with `tmux` and `ps`. Linux support has been tested only with stand-in commands, not yet on a real Linux system.
+- Windows with PowerShell, or Linux with `tmux` and `ps`. Linux has been tested on Ubuntu 26.04 with tmux 3.6, Node.js 22 and one real Claude Code session.
 - Optional, on Windows: Windows Terminal (`wt.exe`). With it, agents open as tabs in one window. See [Tabs and windows](#tabs-and-windows).
 - Node.js 18 or later. On Node 18, `npm install` prints an engine warning for a package that asks for Node 20; the install still completes.
 - Git
@@ -134,6 +134,10 @@ tmux -L backplane attach -t lead   # open the lead's session; Ctrl-b d leaves it
 With another `HUB_PORT`, the tmux server is named `backplane-<port>`. Stop closes the agent's session and kills the processes in it. It misses a background process that started its own session and whose parent has exited.
 
 If tmux doesn't answer within 5 seconds, Start and Stop return an error. After a failed Stop the agent may still be running, so its state stays as it was; try again.
+
+The first start in a new agent folder stops at Claude Code's folder-trust question. Attach to the agent's session and answer it; each folder asks once. Until then the dashboard shows the agent as idle.
+
+Agents get the hub's `PATH`. Run `start-team.sh` from a login shell: a non-login shell, such as `ssh host command`, may lack `~/.local/bin`, where `claude` is often installed. The agent's session then shows that `claude` was not found and leaves a shell open. A changed `PATH` reaches agents only after the hub restarts.
 
 ## Adding an agent
 
