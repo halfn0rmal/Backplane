@@ -9,6 +9,8 @@ const { spawn, execFileSync } = require('child_process');
 const tab = require('../server/tab');
 const { withHub, addAgent } = require('./helper');
 
+const notWindows = process.platform !== 'win32' && 'needs Windows';
+
 const tmpDir = () => fs.mkdtempSync(path.join(os.tmpdir(), 'backplane-launch-'));
 const rm = dir => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
 
@@ -28,7 +30,7 @@ test('canTab refuses folders that wt or cmd would break', () => {
   for (const f of ['C:\\agents\\my docs', "C:\\it's [x] $y!"]) assert.strictEqual(tab.canTab(f), true, f);
 });
 
-test('the start script quotes paths with spaces and quotes', () => {
+test('the start script quotes paths with spaces and quotes', { skip: notWindows }, () => {
   const s = tab.startScript({ name: "o'neil", folder: "C:\\x y\\it's", prompt: "say 'hi'" }).split('\r\n');
   assert.deepStrictEqual(s.slice(0, 3), [
     "$Host.UI.RawUI.WindowTitle = 'agent: o''neil'",
@@ -58,7 +60,7 @@ async function runScript(root, folder) {
   return { code, pid: child.pid, stderr, claude };
 }
 
-test('the start script runs in PowerShell from an awkward path: cd, pid file, claude args', async () => {
+test('the start script runs in PowerShell from an awkward path: cd, pid file, claude args', { skip: notWindows }, async () => {
   const root = tmpDir();
   try {
     const folder = path.join(root, AWKWARD);
@@ -76,7 +78,7 @@ test('the start script runs in PowerShell from an awkward path: cd, pid file, cl
   } finally { rm(root); }
 });
 
-test('a tab that comes up after the start timed out does not run claude', async () => {
+test('a tab that comes up after the start timed out does not run claude', { skip: notWindows }, async () => {
   const root = tmpDir();
   try {
     tab.writeStartScript({ name: 'docs', folder: root, prompt: 'p' });
@@ -97,7 +99,7 @@ test('cancelStart returns the pid when the tab got there first', async () => {
   } finally { rm(dir); }
 });
 
-test('the .cmd runs the start script from an awkward path, and exits with 0 when Stop kills the shell', async () => {
+test('the .cmd runs the start script from an awkward path, and exits with 0 when Stop kills the shell', { skip: notWindows }, async () => {
   const root = tmpDir();
   let child;
   try {

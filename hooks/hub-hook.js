@@ -18,7 +18,9 @@ const POLL_MS = 5 * 60 * 1000;
 const AFTER_FAILURE_MS = Number(process.env.HUB_WATCH_AFTER_FAILURE_MS || 5 * 60 * 1000);
 const MAX_CONTEXT = 9000;
 // Holds the pid of the agent's current watcher. A watcher exits once the file names another.
-const LOCK = path.join(os.tmpdir(), `backplane-watcher-${agent}-${HUB.replace(/\W+/g, '_')}.pid`);
+// On Linux all users share the temp folder, so the name includes the user id.
+const USER = process.getuid ? `${process.getuid()}-` : '';
+const LOCK = path.join(os.tmpdir(), `backplane-watcher-${USER}${agent}-${HUB.replace(/\W+/g, '_')}.pid`);
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 

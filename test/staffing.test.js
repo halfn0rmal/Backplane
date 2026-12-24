@@ -19,7 +19,7 @@ function withStub(env, fn) {
     .filter(l => /agent: /.test(l.command));
   return withHub({
     nodeArgs: ['-r', path.join(__dirname, 'stub-launch.js')],
-    env: { STUB_LAUNCH_LOG: log, STUB_LAUNCH_FAIL: '', HUB_MAX_AGENTS: '', ...env },
+    env: { STUB_LAUNCH_LOG: log, STUB_LAUNCH_FAIL: '', HUB_TERMINAL: 'windows', HUB_MAX_AGENTS: '', ...env },
   }, hub => fn(hub, launches));
 }
 

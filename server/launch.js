@@ -1,9 +1,14 @@
-// Starts/stops agents: a PowerShell running `claude`, as a tab in one Windows Terminal window, or in
-// its own window when Windows Terminal is missing.
+// Starts/stops agents running `claude`. Windows: a PowerShell in a tab of one Windows Terminal window, or in
+// its own window when Windows Terminal is missing (tab.js). Elsewhere: a tmux session (tmux.js).
 const { execFileSync } = require('child_process');
 const fs = require('fs');
 const store = require('./db');
 const tab = require('./tab');
+const tmux = require('./tmux');
+
+// HUB_TERMINAL=wt|windows|tmux overrides the platform, so tests can run any path on any system.
+const FORCED = ['wt', 'windows', 'tmux'].includes(process.env.HUB_TERMINAL) ? process.env.HUB_TERMINAL : null;
+const USE_TMUX = FORCED ? FORCED === 'tmux' : process.platform !== 'win32';
 
 const STARTUP_PROMPT = 'Startup. Follow AGENTS.md. Act on any board messages shown above; if there are none and you have no task, end your turn.';
 
@@ -14,11 +19,11 @@ function alive(pid) {
   try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; }
 }
 
-// 'wt' or 'windows'. HUB_TERMINAL forces one.
+// 'wt' or 'windows'; not used with tmux.
 let terminal;
 function getTerminal() {
   if (terminal) return terminal;
-  if (['wt', 'windows'].includes(process.env.HUB_TERMINAL)) return (terminal = process.env.HUB_TERMINAL);
+  if (FORCED) return (terminal = FORCED);
   try {
     execFileSync('where', ['wt.exe'], { stdio: 'pipe' });
     terminal = 'wt';
@@ -50,8 +55,36 @@ async function startTab(agent, signal) {
   return tab.waitForPid(agent.folder, { signal });
 }
 
+// For an agent the hub has just killed. Its last hook call may still wait in the hub's queue, because killing
+// blocks the hub, and would set it back to idle. So check again once the queue has been read.
+function markKilled(name) {
+  store.updateAgent(name, { pid: null, state: 'offline' });
+  setTimeout(() => {
+    const now = store.getAgent(name);
+    if (now && !now.pid && now.state !== 'offline' && !starting.has(name)) store.updateAgent(name, { state: 'offline' });
+  }, 500).unref();
+}
+
+function startTmux(agent) {
+  const attach = tmux.attachCommand(agent.name);
+  const [running] = tmux.sessionPids(agent.name);
+  if (running) {
+    // The hub can lack the pid, e.g. after its database was replaced.
+    if (agent.pid !== running) store.updateAgent(agent.name, { pid: running });
+    return { ok: true, pid: running, note: 'already running', attach };
+  }
+  if (!fs.existsSync(agent.folder)) throw new Error(`folder missing: ${agent.folder}`);
+  let pid;
+  try { pid = tmux.startAgent({ name: agent.name, folder: agent.folder, prompt: STARTUP_PROMPT }); } catch (e) {
+    if (e.sessionKilled) markKilled(agent.name);
+    throw e;
+  }
+  store.updateAgent(agent.name, { pid, state: 'idle', last_seen: Date.now() });
+  return { ok: true, pid, attach };
+}
+
 // Starts in progress, by agent name. The hub answers other requests while a tab starts, so a second start
-// joins the first one, and stop cancels it.
+// joins the first one, and stop cancels it. Window and tmux starts are synchronous: other requests wait.
 const starting = new Map();
 
 async function start(agent) {
@@ -65,6 +98,7 @@ async function start(agent) {
 }
 
 async function launchAgent(agent, signal) {
+  if (USE_TMUX) return startTmux(agent);
   if (alive(agent.pid)) return { ok: true, pid: agent.pid, note: 'already running' };
   if (!fs.existsSync(agent.folder)) throw new Error(`folder missing: ${agent.folder}`);
   const useTab = getTerminal() === 'wt' && tab.canTab(agent.folder);
@@ -75,6 +109,7 @@ async function launchAgent(agent, signal) {
 }
 
 // Kills the agent's shell and everything under it. In Windows Terminal that closes only its tab.
+// With tmux, closes the agent's session and kills what runs in it.
 async function stop({ name }) {
   const current = starting.get(name);
   if (current) {
@@ -83,18 +118,38 @@ async function stop({ name }) {
   }
   const agent = store.getAgent(name);
   if (!agent) return { ok: true }; // removed meanwhile
-  if (alive(agent.pid)) {
+  if (USE_TMUX) {
+    try { tmux.killSession(name); } catch (e) {
+      throw new Error(`${name} not stopped, its session may still be running: ${e.message}`);
+    }
+  } else if (alive(agent.pid)) {
     try { execFileSync('taskkill', ['/PID', String(agent.pid), '/T', '/F'], { stdio: 'pipe' }); } catch { /* already gone */ }
   }
-  store.updateAgent(agent.name, { pid: null, state: 'offline' });
+  markKilled(agent.name);
   return { ok: true };
 }
 
-// Mark agents whose shell has gone (window or tab closed) as offline. Agents started by hand have no
-// pid; their state comes from hooks only.
+// Mark agents whose shell has gone (window, tab or tmux session closed) as offline. Agents started by hand
+// have no pid; their state comes from hooks only.
 function reconcile() {
+  if (USE_TMUX) return reconcileTmux();
   for (const a of store.listAgents()) {
     if (a.pid && !alive(a.pid)) store.updateAgent(a.name, { pid: null, state: 'offline' });
+  }
+}
+
+async function reconcileTmux() {
+  const before = store.listAgents().filter(a => a.pid);
+  if (!before.length) return;
+  try {
+    const open = new Set(await tmux.sessionNames());
+    for (const { name, pid } of before) {
+      const now = store.getAgent(name);
+      // A different pid: started or stopped while tmux was answering.
+      if (now && now.pid === pid && !open.has(name)) store.updateAgent(name, { pid: null, state: 'offline' });
+    }
+  } catch (e) {
+    console.error(`could not check the agents' sessions: ${e.message}`);
   }
 }
 
